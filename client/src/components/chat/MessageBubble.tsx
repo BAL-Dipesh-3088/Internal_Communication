@@ -510,7 +510,7 @@ export default function MessageBubble({ message: msg, isOwn, showAvatar, onReply
                         )}
                       </div>
                       {msg.file_url && (
-                        <a href={msg.file_url} download style={{ color: isOwn ? '#fff' : '#6264A7', flexShrink: 0, padding: 4 }}>
+                        <a href={msg.file_url} download={msg.file_name || undefined} style={{ color: isOwn ? '#fff' : '#6264A7', flexShrink: 0, padding: 4 }}>
                           <Download size={16} />
                         </a>
                       )}
@@ -762,7 +762,7 @@ export default function MessageBubble({ message: msg, isOwn, showAvatar, onReply
               <span style={{ color: '#fff', fontSize: 13 }}>{msg.file_name}</span>
               <a
                 href={msg.file_url}
-                download
+                download={msg.file_name || undefined}
                 onClick={(e) => e.stopPropagation()}
                 style={{
                   color: '#fff', background: 'rgba(255,255,255,0.15)',

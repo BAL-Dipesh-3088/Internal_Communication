@@ -296,6 +296,23 @@ router.get('/counts', async (req: AuthRequest, res: Response) => {
 
 // ─── ATTACHMENT DOWNLOAD ─────────────────────────────────
 
+/**
+ * Force a clean download for ANY attachment type:
+ *  - Content-Type: application/octet-stream → the browser NEVER renders the file
+ *    inline (critical for .html/.svg, which otherwise open/execute in a tab
+ *    instead of downloading) and the attachment always saves as a file.
+ *  - Content-Disposition carries the original name for every client: an ASCII
+ *    fallback plus an RFC 5987 UTF-8 form for non-ASCII filenames.
+ */
+function setAttachmentDownloadHeaders(res: Response, filename: string) {
+  const name = String(filename || 'attachment');
+  const asciiFallback = name.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+  const utf8 = encodeURIComponent(name);
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `attachment; filename="${asciiFallback}"; filename*=UTF-8''${utf8}`);
+}
+
 router.get('/attachment/:fileId', async (req: AuthRequest, res: Response) => {
   try {
     const { fileId } = req.params;
@@ -310,8 +327,11 @@ router.get('/attachment/:fileId', async (req: AuthRequest, res: Response) => {
 
     const filePath = path.join(EMAIL_ATTACH_DIR, match);
     const fileName = (name as string) || match;
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
-    res.sendFile(filePath);
+    // Read + send (not res.sendFile) so our octet-stream Content-Type is honored
+    // — sendFile would re-derive Content-Type from the .html extension and let
+    // the browser render it instead of downloading.
+    setAttachmentDownloadHeaders(res, fileName);
+    res.send(fs.readFileSync(filePath));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -331,8 +351,9 @@ router.get('/imap-attachment/:uid/:index', async (req: AuthRequest, res: Respons
     const att = await fetchImapAttachment(uid, index, userLogin, mailPass, folder);
     if (!att) return res.status(404).json({ error: 'Attachment not found' });
 
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(att.filename)}"`);
-    res.setHeader('Content-Type', att.contentType);
+    // Force download for every type (octet-stream) so .html/.svg never render
+    // inline, and preserve the original filename (ASCII + RFC 5987 UTF-8).
+    setAttachmentDownloadHeaders(res, att.filename);
     res.send(att.content);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
