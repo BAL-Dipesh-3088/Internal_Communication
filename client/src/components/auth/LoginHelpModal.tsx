@@ -327,7 +327,7 @@ function FeedbackView() {
         <label style={label}>How do you feel about ICP?</label>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between' }}>
           {MOODS.map((m) => (
-            <button
+            <button aria-label={m.label}
               key={m.emoji}
               onClick={() => setMood(mood === m.emoji ? '' : m.emoji)}
               title={m.label}

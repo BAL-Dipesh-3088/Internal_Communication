@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { Users } from 'lucide-react';
@@ -26,8 +27,8 @@ interface Props {
 }
 
 export default function ConversationList({ searchQuery }: Props) {
-  const { conversations, isLoadingConversations } = useChatStore();
-  const { user } = useAuthStore();
+  const { conversations, isLoadingConversations, conversationsError, fetchConversations } = useChatStore(useShallow((s) => ({ conversations: s.conversations, isLoadingConversations: s.isLoadingConversations, conversationsError: s.conversationsError, fetchConversations: s.fetchConversations })));
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
   const navigate = useNavigate();
   const { conversationId: activeId } = useParams();
 
@@ -44,6 +45,20 @@ export default function ConversationList({ searchQuery }: Props) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 0' }}>
         <div style={{ width: 24, height: 24, border: '2px solid #E0E1F5', borderTopColor: '#6264A7', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+      </div>
+    );
+  }
+
+  if (conversationsError) {
+    return (
+      <div role="alert" style={{ textAlign: 'center', padding: '40px 24px', color: '#605E5C', fontSize: 13 }}>
+        <div style={{ marginBottom: 12 }}>Couldn't load your chats.</div>
+        <button
+          onClick={() => fetchConversations()}
+          style={{ padding: '6px 14px', borderRadius: 4, border: '1px solid #6264A7', background: '#fff', color: '#6264A7', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+        >
+          Try again
+        </button>
       </div>
     );
   }

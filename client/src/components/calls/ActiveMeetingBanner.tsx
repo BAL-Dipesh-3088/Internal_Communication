@@ -16,6 +16,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { showAlert } from '@/components/common/DialogHost';
 import { Video, Phone, Users } from 'lucide-react';
 import { useCallStore } from '@/stores/callStore';
 
@@ -79,7 +80,7 @@ export default function ActiveMeetingBanner({ conversationId }: Props) {
       await acceptGroupInvite(activeCall.callId);
     } catch (err: any) {
       console.error('[ActiveMeetingBanner] Join failed:', err?.response?.data?.error || err.message);
-      alert('Failed to join meeting: ' + (err?.response?.data?.error || err.message));
+      void showAlert('Failed to join meeting: ' + (err?.response?.data?.error || err.message));
     } finally {
       setJoining(false);
     }

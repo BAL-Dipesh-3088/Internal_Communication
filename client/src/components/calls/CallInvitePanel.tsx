@@ -359,7 +359,7 @@ export default function CallInvitePanel({ callId, onClose }: Props) {
                   <Check size={11} /> Invited
                 </div>
               ) : state.status === 'error' ? (
-                <button
+                <button aria-label={state.message}
                   onClick={() => handleInvite(u)}
                   title={state.message}
                   style={inviteButtonStyle('transparent', '#FECACA', 'pointer', '1px solid #DC2626')}

@@ -1,4 +1,5 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, memo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { format } from 'date-fns';
 import { Pencil, Trash2, Reply, SmilePlus, FileIcon, Download, X, CornerDownRight, Play, Pause, Clock, AlertCircle, RefreshCw, Phone, Video, PhoneMissed, PhoneOff, Eye, Languages, Loader2 } from 'lucide-react';
 import { getSocket } from '@/services/socket';
@@ -140,14 +141,14 @@ function renderContentWithMentions(content: string, mentions: MentionData[] | un
   return <>{parts}</>;
 }
 
-export default function MessageBubble({ message: msg, isOwn, showAvatar, onReply, seen, seenTooltip, seenText }: Props) {
+function MessageBubble({ message: msg, isOwn, showAvatar, onReply, seen, seenTooltip, seenText }: Props) {
   const [showActions, setShowActions] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(msg.content);
   const [imagePreview, setImagePreview] = useState(false);
-  const { user } = useAuthStore();
-  const { addReaction, removeReaction, updateMessage } = useChatStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
+  const { addReaction, removeReaction, updateMessage } = useChatStore(useShallow((s) => ({ addReaction: s.addReaction, removeReaction: s.removeReaction, updateMessage: s.updateMessage })));
   // ── Inline translation state ──
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [translating, setTranslating] = useState(false);
@@ -539,7 +540,7 @@ export default function MessageBubble({ message: msg, isOwn, showAvatar, onReply
                     <Languages size={12} color="#6264A7" /> Translate to
                   </span>
                   {TRANSLATE_LANGS.map((l) => (
-                    <button
+                    <button aria-label={`Translate to ${l.label}`}
                       key={l.lang}
                       onClick={() => handleTranslate(l.lang)}
                       title={`Translate to ${l.label}`}
@@ -554,7 +555,7 @@ export default function MessageBubble({ message: msg, isOwn, showAvatar, onReply
                       {l.native}
                     </button>
                   ))}
-                  <button onClick={() => setShowLangMenu(false)} style={translateLinkStyle} title="Cancel">Cancel</button>
+                  <button aria-label="Cancel" onClick={() => setShowLangMenu(false)} style={translateLinkStyle} title="Cancel">Cancel</button>
                 </div>
               )}
               {translating && (
@@ -900,7 +901,7 @@ function AudioPlayer({ fileUrl, duration, isOwn }: { fileUrl?: string | null; du
 
 function ActionButton({ icon, onClick, title }: { icon: React.ReactNode; onClick: () => void; title: string }) {
   return (
-    <button
+    <button aria-label={title}
       onClick={onClick}
       title={title}
       style={{
@@ -928,3 +929,7 @@ function groupReactions(reactions: { emoji: string; user_id?: string }[]): [stri
   });
   return Array.from(map.entries()).map(([emoji, { count, hasOwn }]) => [emoji, count, hasOwn]);
 }
+
+// Memoized: a chat can hold hundreds of bubbles, and without this every one
+// re-rendered whenever anything in the chat store changed (typing, presence…).
+export default memo(MessageBubble);

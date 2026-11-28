@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   PhoneOff,
   Mic,
@@ -24,7 +25,7 @@ import { webrtcService } from '@/services/webrtc';
 import type { PointerEvent as RemotePointerEvent } from '@/services/webrtc';
 
 export default function ActiveCallOverlay() {
-  const { currentCall, hangup, toggleMute, toggleVideo, startScreenShare, stopScreenShare, isScreenSharing, escalateToGroup } = useCallStore();
+  const { currentCall, hangup, toggleMute, toggleVideo, startScreenShare, stopScreenShare, isScreenSharing, escalateToGroup } = useCallStore(useShallow((s) => ({ currentCall: s.currentCall, hangup: s.hangup, toggleMute: s.toggleMute, toggleVideo: s.toggleVideo, startScreenShare: s.startScreenShare, stopScreenShare: s.stopScreenShare, isScreenSharing: s.isScreenSharing, escalateToGroup: s.escalateToGroup })));
   const [showAddPanel, setShowAddPanel] = useState(false);
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -637,7 +638,7 @@ export default function ActiveCallOverlay() {
         )}
 
         {/* Hang Up */}
-        <button
+        <button aria-label="End Call"
           onClick={() => hangup(currentCall.id)}
           onMouseEnter={() => setHoveredBtn('hangup')}
           onMouseLeave={() => setHoveredBtn(null)}
@@ -806,7 +807,7 @@ function CallButton({
 }) {
   const isHovered = hoveredBtn === id;
   return (
-    <button
+    <button aria-label={label}
       onClick={onClick}
       onMouseEnter={() => setHoveredBtn(id)}
       onMouseLeave={() => setHoveredBtn(null)}

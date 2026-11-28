@@ -1,4 +1,5 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Phone, Video, MoreVertical, Search, Users,
@@ -22,7 +23,7 @@ import type { Conversation } from '@/types';
 export default function ChatWindow() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const navigate = useNavigate();
-  const { user } = useAuthStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
   const {
     conversations,
     activeConversation,
@@ -32,8 +33,8 @@ export default function ChatWindow() {
     typingUsers,
     isLoadingMessages,
     hasMoreMessages,
-  } = useChatStore();
-  const { setSidebarOpen } = useUIStore();
+  } = useChatStore(useShallow((s) => ({ conversations: s.conversations, activeConversation: s.activeConversation, setActiveConversation: s.setActiveConversation, fetchMessages: s.fetchMessages, messages: s.messages, typingUsers: s.typingUsers, isLoadingMessages: s.isLoadingMessages, hasMoreMessages: s.hasMoreMessages })));
+  const { setSidebarOpen } = useUIStore(useShallow((s) => ({ setSidebarOpen: s.setSidebarOpen })));
   const { width } = useWindowSize();
   const isMobile = width < BREAKPOINTS.tablet;
 
@@ -344,7 +345,7 @@ export default function ChatWindow() {
           hasMore={!searchText && (hasMoreMessages[conversationId!] ?? false)}
           onLoadMore={handleLoadMore}
           currentUserId={user?.id}
-          onReply={(msg) => setReplyTo(msg)}
+          onReply={setReplyTo}
         />
 
         {/* Typing Indicator */}
@@ -400,7 +401,7 @@ export default function ChatWindow() {
 /* ============ Members Side Panel ============ */
 function MembersPanel({ conversation: conv, onClose }: { conversation: Conversation; onClose: () => void }) {
   const [showAddModal, setShowAddModal] = useState(false);
-  const { updateConversation, fetchConversations } = useChatStore();
+  const { updateConversation, fetchConversations } = useChatStore(useShallow((s) => ({ updateConversation: s.updateConversation, fetchConversations: s.fetchConversations })));
 
   const handleMembersAdded = (members: any[], memberCount: number) => {
     // Update the active conversation's member list in real time
@@ -617,7 +618,7 @@ function MoreOption({ icon, label, danger, onClick }: { icon: React.ReactNode; l
 /* ============ Header Button ============ */
 function HeaderButton({ icon, title, active, onClick }: { icon: React.ReactNode; title: string; active?: boolean; onClick?: () => void }) {
   return (
-    <button
+    <button aria-label={title}
       onClick={onClick}
       title={title}
       style={{

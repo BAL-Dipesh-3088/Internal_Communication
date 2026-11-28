@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   X, User, Bell, Save, Loader2,
   Circle, Clock, MinusCircle, EyeOff, CheckCircle,
@@ -22,7 +23,7 @@ const STATUS_OPTIONS = [
 ] as const;
 
 export default function SettingsModal({ onClose }: SettingsModalProps) {
-  const { user, updateUser } = useAuthStore();
+  const { user, updateUser } = useAuthStore(useShallow((s) => ({ user: s.user, updateUser: s.updateUser })));
   const { width } = useWindowSize();
   const isMobile = width < BREAKPOINTS.tablet;
 

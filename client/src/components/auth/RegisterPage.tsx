@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Link, useNavigate } from 'react-router-dom';
 import { MessageSquare, Eye, EyeOff, Loader2, UserPlus, ArrowLeft, Lock } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
@@ -6,7 +7,7 @@ import { useWindowSize, BREAKPOINTS } from '@/hooks/useWindowSize';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { register, isLoading, error, clearError } = useAuthStore();
+  const { register, isLoading, error, clearError } = useAuthStore(useShallow((s) => ({ register: s.register, isLoading: s.isLoading, error: s.error, clearError: s.clearError })));
   const [form, setForm] = useState({
     username: '', email: '', password: '', confirmPassword: '',
     display_name: '', department: '', title: '',

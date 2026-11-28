@@ -7,13 +7,14 @@
  */
 
 import { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Phone, PhoneOff, Video, Mic } from 'lucide-react';
 import { useCallStore } from '@/stores/callStore';
 
 const AUTO_DECLINE_MS = 60_000;
 
 export default function IncomingGroupCallModal() {
-  const { incomingGroupInvite, acceptGroupInvite, declineGroupInvite } = useCallStore();
+  const { incomingGroupInvite, acceptGroupInvite, declineGroupInvite } = useCallStore(useShallow((s) => ({ incomingGroupInvite: s.incomingGroupInvite, acceptGroupInvite: s.acceptGroupInvite, declineGroupInvite: s.declineGroupInvite })));
   const [busy, setBusy] = useState(false);
 
   // Auto-decline after 60s
@@ -103,7 +104,7 @@ export default function IncomingGroupCallModal() {
 
         {/* Accept / Decline buttons */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 24 }}>
-          <button
+          <button aria-label="Decline"
             onClick={handleDecline}
             disabled={busy}
             style={btnStyle('#DC2626', busy)}
@@ -111,7 +112,7 @@ export default function IncomingGroupCallModal() {
           >
             <PhoneOff size={26} />
           </button>
-          <button
+          <button aria-label="Join call"
             onClick={handleAccept}
             disabled={busy}
             style={btnStyle('#16A34A', busy)}

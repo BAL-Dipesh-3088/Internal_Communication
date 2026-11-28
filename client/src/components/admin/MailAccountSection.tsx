@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { showConfirm } from '@/components/common/DialogHost';
 import { Mail, RefreshCw, Power, PowerOff, Plus, Edit3, AlertCircle, CheckCircle, Copy, Loader } from 'lucide-react';
 import api from '@/services/api';
 
@@ -82,7 +83,7 @@ export default function MailAccountSection({ user, onChanged }: Props) {
   };
 
   const handleResetPassword = async () => {
-    if (!confirm('Reset mail password? The user will need the new password to log in.')) return;
+    if (!(await showConfirm('Reset mail password? The user will need the new password to log in.'))) return;
     setLoading(true);
     setError('');
     try {
@@ -99,7 +100,7 @@ export default function MailAccountSection({ user, onChanged }: Props) {
   const handleToggle = async () => {
     if (!info) return;
     const enabling = info.status !== 'active';
-    if (!confirm(enabling ? 'Re-enable mail access?' : 'Disable mail access? User will not be able to log in.')) return;
+    if (!(await showConfirm(enabling ? 'Re-enable mail access?' : 'Disable mail access? User will not be able to log in.', { danger: !enabling }))) return;
     setLoading(true);
     setError('');
     try {
@@ -135,8 +136,8 @@ export default function MailAccountSection({ user, onChanged }: Props) {
     } catch { /* noop */ }
   };
 
-  const dismissPassword = () => {
-    if (!confirm('Did you save the password? It will not be shown again.')) return;
+  const dismissPassword = async () => {
+    if (!(await showConfirm('Did you save the password? It will not be shown again.'))) return;
     setGeneratedPassword('');
   };
 
@@ -162,7 +163,7 @@ export default function MailAccountSection({ user, onChanged }: Props) {
           <p style={{ fontSize: 11, color: '#16A34A', margin: '0 0 4px 0', fontWeight: 600 }}>Generated Password (shown ONCE):</p>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <p style={{ flex: 1, fontSize: 13, fontFamily: 'monospace', fontWeight: 700, color: '#1A1A2E', margin: 0, letterSpacing: '1px', wordBreak: 'break-all' }}>{generatedPassword}</p>
-            <button onClick={copyPassword} title="Copy"
+            <button aria-label="Copy" onClick={copyPassword} title="Copy"
               style={{ padding: '4px 8px', background: copied ? '#16A34A' : '#fff', color: copied ? '#fff' : '#6264A7', border: '1px solid #BBF7D0', borderRadius: 6, fontSize: 10, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
               {copied ? <CheckCircle size={11} /> : <Copy size={11} />}
               {copied ? 'Copied' : 'Copy'}

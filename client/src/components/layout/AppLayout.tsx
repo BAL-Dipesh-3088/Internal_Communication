@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import EmailWindow from '@/components/email/EmailWindow';
-import CallsWindow from '@/components/calls/CallsWindow';
-import CalendarWindow from '@/components/calendar/CalendarWindow';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
 import { getSocket } from '@/services/socket';
@@ -14,7 +12,6 @@ import { useWindowSize, BREAKPOINTS } from '@/hooks/useWindowSize';
 import IncomingCallModal from '@/components/calls/IncomingCallModal';
 import IncomingGroupCallModal from '@/components/calls/IncomingGroupCallModal';
 import ActiveCallOverlay from '@/components/calls/ActiveCallOverlay';
-import GroupCallOverlay from '@/components/calls/GroupCallOverlay';
 import MeetingReminders from '@/components/calendar/MeetingReminders';
 import {
   initFocusTracking,
@@ -25,13 +22,51 @@ import {
   getNotificationPrefs,
 } from '@/services/notification';
 
+// Big screens are downloaded on first use instead of in the initial bundle,
+// so login and chat open faster. They are prefetched in the background a few
+// seconds after the app loads, so switching tabs later is still instant.
+const loadEmail = () => import('@/components/email/EmailWindow');
+const loadCalls = () => import('@/components/calls/CallsWindow');
+const loadCalendar = () => import('@/components/calendar/CalendarWindow');
+const loadGroupCall = () => import('@/components/calls/GroupCallOverlay');
+const EmailWindow = lazy(loadEmail);
+const CallsWindow = lazy(loadCalls);
+const CalendarWindow = lazy(loadCalendar);
+const GroupCallOverlay = lazy(loadGroupCall);
+
+function ScreenLoading() {
+  return (
+    <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#605E5C', fontSize: 13 }}>
+      Loading…
+    </div>
+  );
+}
+
+/** Mounts the LiveKit meeting UI (and downloads it) only while in a group call. */
+function GroupCallOverlayGate() {
+  const active = useCallStore((s) => !!(s.groupCall?.isActive && s.groupCall.livekitToken && s.groupCall.livekitWsUrl));
+  if (!active) return null;
+  return (
+    <Suspense fallback={null}>
+      <GroupCallOverlay />
+    </Suspense>
+  );
+}
+
 export default function AppLayout() {
-  const { user } = useAuthStore();
+  useEffect(() => {
+    const t = setTimeout(() => {
+      [loadGroupCall, loadEmail, loadCalendar, loadCalls].forEach((load) => load().catch(() => { /* retried on use */ }));
+    }, 4000);
+    return () => clearTimeout(t);
+  }, []);
+
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
   const { fetchConversations, addMessage, updateMessage, removeMessage, setTyping, clearTyping, updateConversation, addReaction, removeReaction } =
     useChatStore();
   const conversations = useChatStore((s) => s.conversations);
   // callStore used via getState() in event handlers
-  const { sidebarOpen, setSidebarOpen, sidebarTab } = useUIStore();
+  const { sidebarOpen, setSidebarOpen, sidebarTab } = useUIStore(useShallow((s) => ({ sidebarOpen: s.sidebarOpen, setSidebarOpen: s.setSidebarOpen, sidebarTab: s.sidebarTab })));
   const { width } = useWindowSize();
   const location = useLocation();
   const navigate = useNavigate();
@@ -425,14 +460,16 @@ export default function AppLayout() {
         )}
 
         <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
-          {isMeetingRoute ? <Outlet /> : sidebarTab === 'email' && !isAdminRoute ? <EmailWindow /> : sidebarTab === 'calls' && !isAdminRoute ? <CallsWindow /> : sidebarTab === 'calendar' && !isAdminRoute ? <CalendarWindow /> : <Outlet />}
+          <Suspense fallback={<ScreenLoading />}>
+            {isMeetingRoute ? <Outlet /> : sidebarTab === 'email' && !isAdminRoute ? <EmailWindow /> : sidebarTab === 'calls' && !isAdminRoute ? <CallsWindow /> : sidebarTab === 'calendar' && !isAdminRoute ? <CalendarWindow /> : <Outlet />}
+          </Suspense>
         </main>
       </div>
       {/* Call Overlays */}
       <IncomingCallModal />
       <IncomingGroupCallModal />
       <ActiveCallOverlay />
-      <GroupCallOverlay />
+      <GroupCallOverlayGate />
       {/* Teams-style meeting reminder popups (top-right, app-wide) */}
       <MeetingReminders />
     </>

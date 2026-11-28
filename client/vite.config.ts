@@ -39,10 +39,6 @@ export default defineConfig({
         changeOrigin: true,
         secure: true,
       },
-      '/wss-proxy': {
-        target: 'ws://localhost:3000',
-        ws: true,
-      },
     },
   },
 });

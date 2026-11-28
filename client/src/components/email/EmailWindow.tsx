@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { showAlert } from '@/components/common/DialogHost';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Mail, Send, Paperclip, Bold, Italic, Underline, Link2, Image,
   Reply, ReplyAll, Forward, Trash2, Archive, Star, StarOff,
@@ -52,7 +54,7 @@ function getAvatarColor(name: string): string {
    MAIN EMAIL WINDOW
    =================================================================== */
 export default function EmailWindow() {
-  const { user } = useAuthStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
   const [activeFolder, setActiveFolder] = useState('inbox');
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
@@ -195,6 +197,7 @@ export default function EmailWindow() {
   useEffect(() => {
     if (activeFolder !== 'inbox') return;
     const interval = setInterval(() => {
+      if (document.hidden) return; // background tab: the unread-badge poll keeps running
       isRefreshing.current = true;
       loadEmails('inbox').finally(() => { isRefreshing.current = false; });
     }, 30000);
@@ -315,7 +318,7 @@ export default function EmailWindow() {
       if (activeFolder === 'sent') loadEmails('sent');
       loadCounts();
     } catch (err: any) {
-      alert('Failed to send email: ' + (err.response?.data?.error || err.message));
+      void showAlert('Failed to send email: ' + (err.response?.data?.error || err.message));
     }
   };
 
@@ -331,7 +334,7 @@ export default function EmailWindow() {
       if (activeFolder === 'drafts') loadEmails('drafts');
       loadCounts();
     } catch (err: any) {
-      alert('Failed to save draft: ' + (err.response?.data?.error || err.message));
+      void showAlert('Failed to save draft: ' + (err.response?.data?.error || err.message));
     }
   };
 
@@ -688,7 +691,7 @@ function EmailListItem({ email, selected, pinned, onSelect, onStar, onPin, onDel
                 {email.isStarred ? <Star size={13} fill="#FFB900" color="#FFB900" /> : <Star size={13} color="#8B8CA7" />}
               </button>
               {onPin && (
-                <button
+                <button aria-label={pinned ? 'Unpin this message' : 'Keep this message at the top of your folder'}
                   onClick={onPin}
                   title={pinned ? 'Unpin this message' : 'Keep this message at the top of your folder'}
                   style={{ width: 24, height: 24, borderRadius: 4, border: 'none', background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -1094,7 +1097,7 @@ function downloadAttachment(att: any) {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(link.href);
-  }).catch(() => alert('Failed to download attachment'));
+  }).catch(() => void showAlert('Failed to download attachment'));
 }
 
 /** Attachment chips row */
@@ -1360,7 +1363,7 @@ function EmailReader({ email, onReply, onReplyAll, onForward, onDelete, onStar }
               <Languages size={14} color="#6264A7" /> Translate this email to
             </span>
             {TRANSLATE_LANGS.map((l) => (
-              <button
+              <button aria-label={`Translate to ${l.label}`}
                 key={l.lang}
                 onClick={() => handleEmailTranslate(l.lang)}
                 title={`Translate to ${l.label}`}
@@ -1391,7 +1394,7 @@ function EmailReader({ email, onReply, onReplyAll, onForward, onDelete, onStar }
               </span>
               <div style={{ flex: 1 }} />
               <button onClick={() => setXlMenu(true)} style={{ background: 'none', border: 'none', color: '#6264A7', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit' }}>Other language</button>
-              <button onClick={() => setXlText(null)} style={{ background: 'none', border: 'none', color: '#8B8CA7', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center' }} title="Hide translation"><X size={14} /></button>
+              <button aria-label="Hide translation" onClick={() => setXlText(null)} style={{ background: 'none', border: 'none', color: '#8B8CA7', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center' }} title="Hide translation"><X size={14} /></button>
             </div>
             <div style={{ padding: '14px 18px', fontSize: 14, lineHeight: 1.7, color: '#242424', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
               {xlText.text}
@@ -1511,7 +1514,7 @@ function EmailReader({ email, onReply, onReplyAll, onForward, onDelete, onStar }
 function ActionBtn({ icon, label, onClick, color }: { icon: React.ReactNode; label: string; onClick: () => void; color?: string }) {
   const [hovered, setHovered] = useState(false);
   return (
-    <button
+    <button aria-label={label}
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -1781,7 +1784,7 @@ function EmailCompose({ userEmail, userName, userDesignation, userDepartment, re
         el.focus();
       }
     } catch (err: any) {
-      alert(err?.response?.data?.error || 'AI is unavailable right now');
+      void showAlert(err?.response?.data?.error || 'AI is unavailable right now');
     } finally {
       setAiBusy(false);
     }
@@ -1830,7 +1833,7 @@ function EmailCompose({ userEmail, userName, userDesignation, userDepartment, re
   };
 
   const handleSend = () => {
-    if (to.length === 0) { alert('Please add at least one recipient'); return; }
+    if (to.length === 0) { void showAlert('Please add at least one recipient'); return; }
     setSending(true);
     // Build threading headers when replying
     let inReplyTo: string | undefined;
@@ -1986,7 +1989,7 @@ function EmailCompose({ userEmail, userName, userDesignation, userDepartment, re
         <div style={{ width: 1, height: 18, background: '#E0E0E0', margin: '0 6px' }} />
         {/* AI Smart Compose — rewrite the draft */}
         <div style={{ position: 'relative' }} ref={aiMenuRef}>
-          <button
+          <button aria-label="AI — rewrite your email"
             onClick={() => { if (!aiBusy) setAiMenuOpen((v) => !v); }}
             disabled={aiBusy}
             title="AI — rewrite your email"
@@ -2116,7 +2119,7 @@ function EmailChip({ email, onRemove }: { email: string; onRemove: () => void })
 function ToolbarBtn({ icon, onClick, title }: { icon: React.ReactNode; onClick: () => void; title: string }) {
   const [hovered, setHovered] = useState(false);
   return (
-    <button
+    <button aria-label={title}
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed,
   Video, Clock, Loader2, RefreshCw,
@@ -61,7 +62,7 @@ function getAvatarColor(name: string): string {
 }
 
 export default function CallHistory() {
-  const { user } = useAuthStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
   const [calls, setCalls] = useState<CallRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -167,7 +168,7 @@ export default function CallHistory() {
         <span style={{ fontSize: 12, color: '#8B8CA7' }}>
           {calls.length} call{calls.length !== 1 ? 's' : ''}
         </span>
-        <button
+        <button aria-label="Refresh"
           onClick={fetchCalls}
           onMouseEnter={() => setHoverRefresh(true)}
           onMouseLeave={() => setHoverRefresh(false)}

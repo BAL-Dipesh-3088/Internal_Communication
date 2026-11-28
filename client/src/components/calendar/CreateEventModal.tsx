@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { showAlert } from '@/components/common/DialogHost';
 import { X, MapPin, Clock, Users, FileText, Palette, Video, Link2, Check, Bell } from 'lucide-react';
 import api from '@/services/api';
 
@@ -170,7 +171,7 @@ export default function CreateEventModal({ editingEvent, prefillTime, onClose, o
       }
       onSaved();
     } catch (err: any) {
-      alert('Failed to save event: ' + (err.response?.data?.error || err.message));
+      void showAlert('Failed to save event: ' + (err.response?.data?.error || err.message));
     } finally {
       setSaving(false);
     }

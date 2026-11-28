@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, lazy, Suspense } from 'react';
+import { showAlert } from '@/components/common/DialogHost';
+import { useShallow } from 'zustand/react/shallow';
 import { Send, Paperclip, Smile, X, Image, CornerDownRight, Plus, Mic, Square, Play, Pause, Trash2, Sparkles, Loader2, Undo2 } from 'lucide-react';
-import EmojiPickerReact, { Theme, Categories, EmojiStyle } from 'emoji-picker-react';
 import { getSocket } from '@/services/socket';
 import { useAuthStore } from '@/stores/authStore';
 import { useChatStore } from '@/stores/chatStore';
@@ -8,6 +9,8 @@ import api from '@/services/api';
 import { aiRewrite, aiSuggestReplies, REWRITE_MODES, type RewriteMode } from '@/services/ai';
 import MentionDropdown, { getMentionFilteredCount, getMentionItemAtIndex } from './MentionDropdown';
 import type { Message, MentionData, ConversationMember } from '@/types';
+
+const EmojiPickerPanel = lazy(() => import('./EmojiPickerPanel'));
 
 const SEND_TIMEOUT_MS = 8000;
 
@@ -54,8 +57,8 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
   const [quickRepliesLoading, setQuickRepliesLoading] = useState(false);
   const aiMenuRef = useRef<HTMLDivElement>(null);
   const lastSuggestedMsgIdRef = useRef<string | null>(null);
-  const { user } = useAuthStore();
-  const { addMessage, updateMessageStatus } = useChatStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
+  const { addMessage, updateMessageStatus } = useChatStore(useShallow((s) => ({ addMessage: s.addMessage, updateMessageStatus: s.updateMessageStatus })));
   const activeConversation = useChatStore((s) => s.activeConversation);
   const convMessages = useChatStore((s) => s.messages[conversationId]);
   const mentionMembers = (activeConversation?.members || []).filter((m) => m.user_id !== user?.id);
@@ -285,7 +288,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
       }, 1000);
     } catch (err) {
       console.error('Microphone access denied:', err);
-      alert('Please allow microphone access to record voice messages.');
+      void showAlert('Please allow microphone access to record voice messages.');
     }
   };
 
@@ -666,7 +669,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
           </span>
           <div style={{ flex: 1 }} />
           {/* Cancel button */}
-          <button
+          <button aria-label="Cancel"
             onClick={cancelRecording}
             title="Cancel"
             style={{
@@ -681,7 +684,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
             <Trash2 size={16} />
           </button>
           {/* Stop button */}
-          <button
+          <button aria-label="Stop recording"
             onClick={stopRecording}
             title="Stop recording"
             style={{
@@ -738,7 +741,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
             </span>
           </div>
           {/* Delete */}
-          <button
+          <button aria-label="Delete recording"
             onClick={cancelRecording}
             title="Delete recording"
             style={{
@@ -753,7 +756,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
             <Trash2 size={16} />
           </button>
           {/* Send */}
-          <button
+          <button aria-label="Send voice message"
             onClick={sendVoiceMessage}
             disabled={isSending}
             title="Send voice message"
@@ -785,7 +788,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
             </span>
           )}
           {quickReplies.map((r, i) => (
-            <button
+            <button aria-label={r}
               key={i}
               onClick={() => useQuickReply(r)}
               title={r}
@@ -1012,30 +1015,9 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
                     border: '1px solid #E1DFDD',
                     background: '#fff',
                   }}>
-                    <EmojiPickerReact
-                      onEmojiClick={handleEmojiClick}
-                      theme={Theme.LIGHT}
-                      emojiStyle={EmojiStyle.NATIVE}
-                      width={380}
-                      height={450}
-                      searchPlaceholder="Find an emoji"
-                      lazyLoadEmojis
-                      skinTonesDisabled
-                      previewConfig={{ showPreview: false }}
-                      autoFocusSearch={false}
-                      suggestedEmojisMode={"recent" as any}
-                      categories={[
-                        { name: 'Recent', category: Categories.SUGGESTED },
-                        { name: 'Smileys & People', category: Categories.SMILEYS_PEOPLE },
-                        { name: 'Animals & Nature', category: Categories.ANIMALS_NATURE },
-                        { name: 'Food & Drink', category: Categories.FOOD_DRINK },
-                        { name: 'Travel & Places', category: Categories.TRAVEL_PLACES },
-                        { name: 'Activities', category: Categories.ACTIVITIES },
-                        { name: 'Objects', category: Categories.OBJECTS },
-                        { name: 'Symbols', category: Categories.SYMBOLS },
-                        { name: 'Flags', category: Categories.FLAGS },
-                      ]}
-                    />
+                    <Suspense fallback={<div style={{ width: 380, height: 450, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#605E5C', fontSize: 13 }}>Loading emojis…</div>}>
+                      <EmojiPickerPanel onEmojiClick={handleEmojiClick} />
+                    </Suspense>
                   </div>
                 )}
               </div>
@@ -1089,7 +1071,7 @@ export default function MessageInput({ conversationId, replyTo, onClearReply }: 
             </div>
 
             {/* Send button */}
-            <button
+            <button aria-label="Send (Enter)"
               onClick={handleSend}
               disabled={isSending || !canSend}
               title="Send (Enter)"
@@ -1164,7 +1146,7 @@ function ToolbarButton({
   onClick: () => void;
 }) {
   return (
-    <button
+    <button aria-label={title}
       onClick={onClick}
       title={title}
       style={{

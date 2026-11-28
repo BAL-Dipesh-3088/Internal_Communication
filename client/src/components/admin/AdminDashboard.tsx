@@ -7,6 +7,7 @@ import {
   Link, Unlink, Loader, X, Eye, Paperclip, Image, Download,
   UserPlus, LogIn,
 } from 'lucide-react';
+import { showAlert } from '@/components/common/DialogHost';
 import api from '@/services/api';
 import MailAccountSection, { MailStatusBadge } from './MailAccountSection';
 import OnboardTab from './OnboardTab';
@@ -130,7 +131,7 @@ export default function AdminDashboard() {
           <span style={{ fontSize: 11, fontWeight: 600, color: healthColor, background: healthBg, padding: '4px 12px', borderRadius: 20, textTransform: 'capitalize' }}>
             {healthStatus}
           </span>
-          <button
+          <button aria-label="Refresh"
             onClick={loadDashboard}
             onMouseEnter={() => setHoverRefresh(true)}
             onMouseLeave={() => setHoverRefresh(false)}
@@ -516,7 +517,7 @@ function UsersTab({ users, onRefresh }: { users: any[]; onRefresh: () => void })
       if (selectedUser?.id === userId) {
         setSelectedUser((prev: any) => prev ? { ...prev, is_active: !prev.is_active } : null);
       }
-    } catch (err: any) { alert(err.response?.data?.error || 'Failed'); }
+    } catch (err: any) { void showAlert(err.response?.data?.error || 'Failed'); }
     setActionLoading(false);
   };
 
@@ -524,17 +525,17 @@ function UsersTab({ users, onRefresh }: { users: any[]; onRefresh: () => void })
     // The admin types the temporary password themselves (easy to read out over
     // the phone). The user is then FORCED to set their own at next login.
     const chosen = prompt(
-      'Type the temporary password for this user (min 6 characters).\n' +
+      'Type the temporary password for this user (min 8 characters).\n' +
       'Their current password will be replaced, and they must set their own password at next login.',
     );
     if (chosen === null) return; // cancelled
     const newPassword = chosen.trim();
-    if (newPassword.length < 6) { alert('Temporary password must be at least 6 characters.'); return; }
+    if (newPassword.length < 8) { void showAlert('Temporary password must be at least 8 characters.'); return; }
     setActionLoading(true);
     try {
       const { data } = await api.put(`/admin/users/${userId}/reset-password`, { newPassword });
       setTempPassword(data.tempPassword);
-    } catch (err: any) { alert(err.response?.data?.error || 'Failed'); }
+    } catch (err: any) { void showAlert(err.response?.data?.error || 'Failed'); }
     setActionLoading(false);
   };
 
@@ -544,7 +545,7 @@ function UsersTab({ users, onRefresh }: { users: any[]; onRefresh: () => void })
       await api.put(`/admin/users/${userId}`, { [field]: value });
       onRefresh();
       if (selectedUser?.id === userId) setSelectedUser((prev: any) => prev ? { ...prev, [field]: value } : null);
-    } catch (err: any) { alert(err.response?.data?.error || 'Failed'); }
+    } catch (err: any) { void showAlert(err.response?.data?.error || 'Failed'); }
     setEditingField(null);
     setActionLoading(false);
   };
@@ -859,7 +860,7 @@ function ConversationViewerModal({ conversation, onClose }: { conversation: any;
       }
     } catch (err: any) {
       console.error('Export failed:', err);
-      alert('Export failed: ' + (err.response?.data?.error || err.message));
+      void showAlert('Export failed: ' + (err.response?.data?.error || err.message));
     } finally {
       setExporting(false);
     }

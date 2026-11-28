@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useNavigate } from 'react-router-dom';
 import { X, Search, Users, MessageSquare, Loader2, Check } from 'lucide-react';
 import api from '@/services/api';
@@ -14,8 +15,8 @@ type Mode = 'direct' | 'group';
 
 export default function CreateConversationModal({ onClose }: Props) {
   const navigate = useNavigate();
-  const { addConversation } = useChatStore();
-  const { setSidebarTab } = useUIStore();
+  const { addConversation } = useChatStore(useShallow((s) => ({ addConversation: s.addConversation })));
+  const { setSidebarTab } = useUIStore(useShallow((s) => ({ setSidebarTab: s.setSidebarTab })));
   const [mode, setMode] = useState<Mode>('direct');
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState<User[]>([]);

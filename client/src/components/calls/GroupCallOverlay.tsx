@@ -8,6 +8,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { showAlert, showConfirm } from '@/components/common/DialogHost';
+import { useShallow } from 'zustand/react/shallow';
 import {
   LiveKitRoom,
   GridLayout,
@@ -36,7 +38,7 @@ import ParticipantTileWithHand from './ParticipantTileWithHand';
 import { PinContext } from './PinContext';
 
 export default function GroupCallOverlay() {
-  const { groupCall, endGroupCall } = useCallStore();
+  const { groupCall, endGroupCall } = useCallStore(useShallow((s) => ({ groupCall: s.groupCall, endGroupCall: s.endGroupCall })));
 
   // Only mount when we have a token (i.e. we're actually in a LiveKit room)
   if (!groupCall?.isActive || !groupCall.livekitToken || !groupCall.livekitWsUrl) {
@@ -132,7 +134,7 @@ export default function GroupCallOverlay() {
 }
 
 function GroupCallContent() {
-  const { groupCall, leaveGroupCall, endGroupCallForAll } = useCallStore();
+  const { groupCall, leaveGroupCall, endGroupCallForAll } = useCallStore(useShallow((s) => ({ groupCall: s.groupCall, leaveGroupCall: s.leaveGroupCall, endGroupCallForAll: s.endGroupCallForAll })));
   const [isExpanded, setIsExpanded] = useState(true);
   const [duration, setDuration] = useState('00:00');
   const [showParticipantsPanel, setShowParticipantsPanel] = useState(false);
@@ -252,7 +254,7 @@ function GroupCallContent() {
   };
 
   const handleEndForAll = async () => {
-    if (!confirm('End the call for everyone?')) return;
+    if (!(await showConfirm('End the call for everyone?', { danger: true }))) return;
     await endGroupCallForAll();
   };
 
@@ -265,7 +267,7 @@ function GroupCallContent() {
       await livekitApi.updateMeetingTitle(groupCall.callId, next);
       setEditingTitle(false);
     } catch (err: any) {
-      alert('Failed to rename meeting: ' + (err?.response?.data?.error || err.message));
+      void showAlert('Failed to rename meeting: ' + (err?.response?.data?.error || err.message));
     } finally {
       setSavingTitle(false);
     }
@@ -307,14 +309,14 @@ function GroupCallContent() {
             {participantCount} {participantCount === 1 ? 'participant' : 'participants'} · {duration}
           </span>
         </div>
-        <button
+        <button aria-label="Expand"
           onClick={() => setIsExpanded(true)}
           title="Expand"
           style={iconBtnStyle('#3A3A55')}
         >
           <Maximize2 size={14} />
         </button>
-        <button
+        <button aria-label="Leave"
           onClick={handleLeave}
           title="Leave"
           style={iconBtnStyle('#DC2626')}
@@ -381,7 +383,7 @@ function GroupCallContent() {
                     minWidth: 0, maxWidth: 320,
                   }}
                 />
-                <button
+                <button aria-label="Save title"
                   onClick={handleTitleSave}
                   disabled={savingTitle}
                   title="Save title"
@@ -389,7 +391,7 @@ function GroupCallContent() {
                 >
                   <Check size={13} />
                 </button>
-                <button
+                <button aria-label="Cancel"
                   onClick={() => setEditingTitle(false)}
                   title="Cancel"
                   style={titleEditBtnStyle('#3A3A55')}
@@ -433,7 +435,7 @@ function GroupCallContent() {
 
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
           {/* Copy meeting link */}
-          <button
+          <button aria-label="Copy a shareable link to this meeting"
             onClick={handleCopyLink}
             style={topBarBtnStyle(copyState === 'copied')}
             title="Copy a shareable link to this meeting"
@@ -442,7 +444,7 @@ function GroupCallContent() {
           </button>
 
           {/* Chat button with unread badge */}
-          <button
+          <button aria-label={chatUnread > 0 ? `${chatUnread} new chat message${chatUnread === 1 ? '' : 's'}` : 'Chat'}
             onClick={openChatPanel}
             style={{ ...topBarBtnStyle(showChatPanel), position: 'relative' }}
             title={chatUnread > 0 ? `${chatUnread} new chat message${chatUnread === 1 ? '' : 's'}` : 'Chat'}
@@ -473,21 +475,21 @@ function GroupCallContent() {
               </span>
             )}
           </button>
-          <button
+          <button aria-label="Add people to this call"
             onClick={openInvitePanel}
             style={topBarBtnStyle(showInvitePanel)}
             title="Add people to this call"
           >
             <UserPlus size={14} /> Add
           </button>
-          <button
+          <button aria-label="Participants"
             onClick={openParticipantsPanel}
             style={topBarBtnStyle(showParticipantsPanel)}
             title="Participants"
           >
             <Users size={14} /> {participantCount}
           </button>
-          <button onClick={() => setIsExpanded(false)} style={topBarBtnStyle(false)} title="Minimize">
+          <button aria-label="Minimize" onClick={() => setIsExpanded(false)} style={topBarBtnStyle(false)} title="Minimize">
             <Minimize2 size={14} />
           </button>
         </div>
@@ -694,7 +696,7 @@ function GroupCallContent() {
               End for all
             </button>
           )}
-          <button onClick={handleLeave} style={leaveBtnStyle} title="Leave call">
+          <button aria-label="Leave call" onClick={handleLeave} style={leaveBtnStyle} title="Leave call">
             <PhoneOff size={16} />
             <span style={{ fontWeight: 600 }}>Leave</span>
           </button>
@@ -721,10 +723,10 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
 
   const handleKick = async (identity: string) => {
     if (!callId || !isHost || identity === localParticipant.identity) return;
-    if (!confirm(`Remove ${identity} from the call?`)) return;
+    if (!(await showConfirm(`Remove ${identity} from the call?`, { danger: true }))) return;
     setBusyOnUser(identity);
     try { await livekitApi.kickGroupParticipant(callId, identity); }
-    catch (err: any) { alert('Kick failed: ' + (err?.response?.data?.error || err.message)); }
+    catch (err: any) { void showAlert('Kick failed: ' + (err?.response?.data?.error || err.message)); }
     finally { setBusyOnUser(null); }
   };
 
@@ -732,7 +734,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
     if (!callId || !isHost || identity === localParticipant.identity) return;
     setBusyOnUser(identity);
     try { await livekitApi.muteGroupParticipant(callId, identity, !isMuted); }
-    catch (err: any) { alert('Mute failed: ' + (err?.response?.data?.error || err.message)); }
+    catch (err: any) { void showAlert('Mute failed: ' + (err?.response?.data?.error || err.message)); }
     finally { setBusyOnUser(null); }
   };
 
@@ -740,7 +742,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
     if (!callId || !isHost) return;
     setBusyOnUser(identity);
     try { await livekitApi.lowerHand(callId, identity); }
-    catch (err: any) { alert('Lower hand failed: ' + (err?.response?.data?.error || err.message)); }
+    catch (err: any) { void showAlert('Lower hand failed: ' + (err?.response?.data?.error || err.message)); }
     finally { setBusyOnUser(null); }
   };
 
@@ -748,7 +750,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
     if (!callId || !isHost || raisedHands.length === 0) return;
     setLoweringAll(true);
     try { await livekitApi.lowerHand(callId, 'all'); }
-    catch (err: any) { alert('Lower all hands failed: ' + (err?.response?.data?.error || err.message)); }
+    catch (err: any) { void showAlert('Lower all hands failed: ' + (err?.response?.data?.error || err.message)); }
     finally { setLoweringAll(false); }
   };
 
@@ -772,7 +774,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
               <Hand size={13} /> Raised hands ({raisedHands.length})
             </h3>
             {isHost && raisedHands.length > 0 && (
-              <button
+              <button aria-label="Lower every raised hand"
                 onClick={handleLowerAll}
                 disabled={loweringAll}
                 style={participantActionBtnStyle('#F59E0B')}
@@ -809,7 +811,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
                   {p.name || p.identity}{isLocal && <span style={{ color: '#8B8CA7', fontWeight: 400 }}> (you)</span>}
                 </span>
                 {isHost && !isLocal && (
-                  <button
+                  <button aria-label={`Lower ${p.name || p.identity}'s hand`}
                     onClick={() => handleLowerOne(p.identity)}
                     disabled={busy}
                     style={participantActionBtnStyle('#F59E0B')}
@@ -874,7 +876,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
             </div>
             {isHost && !isLocal && (
               <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                <button
+                <button aria-label={isMuted ? 'Unmute' : 'Mute'}
                   onClick={() => handleMuteOther(p.identity, isMuted)}
                   disabled={busy}
                   style={participantActionBtnStyle('#D97706')}
@@ -882,7 +884,7 @@ function ParticipantsPanel({ isHost, callId }: { isHost: boolean; callId: string
                 >
                   {isMuted ? 'Unmute' : 'Mute'}
                 </button>
-                <button
+                <button aria-label="Remove from call"
                   onClick={() => handleKick(p.identity)}
                   disabled={busy}
                   style={participantActionBtnStyle('#DC2626')}

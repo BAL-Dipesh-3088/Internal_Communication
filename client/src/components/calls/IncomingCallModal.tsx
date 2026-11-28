@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Phone, Video, PhoneOff } from 'lucide-react';
 import { useCallStore } from '@/stores/callStore';
 
 export default function IncomingCallModal() {
-  const { incomingCall, answerCall, rejectCall } = useCallStore();
+  const { incomingCall, answerCall, rejectCall } = useCallStore(useShallow((s) => ({ incomingCall: s.incomingCall, answerCall: s.answerCall, rejectCall: s.rejectCall })));
   const [hoveredBtn, setHoveredBtn] = useState<string | null>(null);
 
   if (!incomingCall) return null;

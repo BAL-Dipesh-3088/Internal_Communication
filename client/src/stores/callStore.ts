@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { showAlert } from '@/components/common/DialogHost';
 import { webrtcService, type ActiveCall, type CallType, type CallEndData } from '@/services/webrtc';
 import { getSocket } from '@/services/socket';
 import * as livekitApi from '@/services/livekit';
@@ -153,6 +154,10 @@ interface CallState {
   updateGroupParticipant: (userId: string, updates: Partial<GroupCallParticipant>) => void;
 }
 
+// Socket that currently has the group-call listeners (see initWebRTC).
+let groupListenerSocket: any = null;
+let groupListeners: Array<[string, (...args: any[]) => void]> = [];
+
 export const useCallStore = create<CallState>((set, get) => {
   // Setup WebRTC event handlers
   webrtcService.onRegistered = () => {
@@ -236,8 +241,23 @@ export const useCallStore = create<CallState>((set, get) => {
       webrtcService.initSignaling(socket);
       set({ isReady: socket.connected });
 
+      // initWebRTC runs on EVERY (re)connect. Register the group-call listeners
+      // only once per socket — otherwise each reconnect added another copy and
+      // invites rang / auto-joined multiple times. Handlers are tracked by
+      // reference so we never remove other components' listeners.
+      if (groupListenerSocket === socket) return;
+      if (groupListenerSocket) {
+        for (const [event, fn] of groupListeners) groupListenerSocket.off(event, fn);
+      }
+      groupListeners = [];
+      groupListenerSocket = socket;
+      const on = (event: string, fn: (...args: any[]) => void) => {
+        groupListeners.push([event, fn]);
+        socket.on(event, fn);
+      };
+
       // Listen for group call socket events emitted by the server
-      socket.on('group-call:incoming', (invite: IncomingGroupCallInvite) => {
+      on('group-call:incoming', (invite: IncomingGroupCallInvite) => {
         // Ignore if we're the one who started it (server broadcasts to whole conv room)
         const me = useAuthStore.getState().user?.id;
         if (me && invite.hostId === me) return;
@@ -251,7 +271,7 @@ export const useCallStore = create<CallState>((set, get) => {
       // the WebRTC 1:1 into the new LiveKit group room (no accept prompt: they
       // were already talking to the host). The host who started it ignores this
       // (they set up the group call locally in escalateToGroup).
-      socket.on('call:escalate-to-group', async (data: {
+      on('call:escalate-to-group', async (data: {
         callId: string; conversationId: string; callType: CallType;
         roomName: string; hostId: string; hostName: string; startedAt: string;
       }) => {
@@ -297,7 +317,7 @@ export const useCallStore = create<CallState>((set, get) => {
         }
       });
 
-      socket.on('group-call:ended', (data: { callId: string; endedBy?: string }) => {
+      on('group-call:ended', (data: { callId: string; endedBy?: string }) => {
         const state = useCallStore.getState();
         if (state.groupCall?.callId === data.callId) {
           state.endGroupCall();
@@ -311,12 +331,12 @@ export const useCallStore = create<CallState>((set, get) => {
 
       // Persistent "meeting in progress" marker — appears as banner in chat window.
       // Lets users who weren't online when the call started discover and join it.
-      socket.on('group-call:active', (info: ActiveGroupCallInfo) => {
+      on('group-call:active', (info: ActiveGroupCallInfo) => {
         useCallStore.getState().setActiveGroupCall(info);
       });
 
       // Clears the banner when the meeting is force-ended by the host.
-      socket.on('group-call:active-ended', (data: { conversationId: string; callId: string }) => {
+      on('group-call:active-ended', (data: { conversationId: string; callId: string }) => {
         useCallStore.getState().clearActiveGroupCall(data.conversationId, data.callId);
       });
     },
@@ -412,7 +432,7 @@ export const useCallStore = create<CallState>((set, get) => {
         playCallConnectedChime();
       } catch (err: any) {
         console.error('[CallStore] startGroupCall failed:', err?.response?.data?.error || err.message);
-        alert('Failed to start group call: ' + (err?.response?.data?.error || err.message));
+        void showAlert('Failed to start group call: ' + (err?.response?.data?.error || err.message));
       }
     },
 
@@ -420,7 +440,7 @@ export const useCallStore = create<CallState>((set, get) => {
       const call = useCallStore.getState().currentCall;
       if (!call) return;
       if (!call.conversationId) {
-        alert('Adding people requires this call to be linked to a conversation. Start the call from a chat to use this.');
+        void showAlert('Adding people requires this call to be linked to a conversation. Start the call from a chat to use this.');
         return;
       }
       try {
@@ -447,7 +467,7 @@ export const useCallStore = create<CallState>((set, get) => {
         webrtcService.hangup(call.id);
       } catch (err: any) {
         console.error('[CallStore] escalateToGroup failed:', err?.response?.data?.error || err.message);
-        alert('Failed to add people: ' + (err?.response?.data?.error || err.message));
+        void showAlert('Failed to add people: ' + (err?.response?.data?.error || err.message));
       }
     },
 
@@ -513,7 +533,7 @@ export const useCallStore = create<CallState>((set, get) => {
         playCallConnectedChime();
       } catch (err: any) {
         console.error('[CallStore] acceptGroupInvite failed:', err?.response?.data?.error || err.message);
-        alert('Failed to join call: ' + (err?.response?.data?.error || err.message));
+        void showAlert('Failed to join call: ' + (err?.response?.data?.error || err.message));
         set({ incomingGroupInvite: null });
       }
     },

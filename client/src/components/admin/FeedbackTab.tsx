@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { showAlert, showConfirm } from '@/components/common/DialogHost';
 import { RefreshCw, Search, Trash2, Loader2, AlertCircle, Heart } from 'lucide-react';
 import api from '@/services/api';
 
@@ -50,13 +51,13 @@ export default function FeedbackTab() {
   }, [items, filter]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this feedback? This cannot be undone.')) return;
+    if (!(await showConfirm('Delete this feedback? This cannot be undone.', { danger: true }))) return;
     setDeleting(id);
     try {
       await api.delete(`/admin/feedback/${id}`);
       setItems((prev) => prev.filter((f) => f.id !== id));
     } catch (err: any) {
-      alert(err?.response?.data?.error || 'Failed to delete');
+      void showAlert(err?.response?.data?.error || 'Failed to delete');
     }
     setDeleting(null);
   };
@@ -130,7 +131,7 @@ export default function FeedbackTab() {
                     {f.category}
                   </span>
                 )}
-                <button
+                <button aria-label="Delete feedback"
                   onClick={() => handleDelete(f.id)}
                   disabled={deleting === f.id}
                   title="Delete feedback"

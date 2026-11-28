@@ -51,6 +51,7 @@ interface ChatState {
   messages: Record<string, Message[]>;
   typingUsers: Record<string, Set<string>>;
   isLoadingConversations: boolean;
+  conversationsError: boolean;
   isLoadingMessages: boolean;
   hasMoreMessages: Record<string, boolean>;
   /** Per-conversation read receipts keyed by readerId → how far they've read. */
@@ -83,18 +84,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: {},
   typingUsers: {},
   isLoadingConversations: false,
+  conversationsError: false,
   isLoadingMessages: false,
   hasMoreMessages: {},
   readState: {},
 
   fetchConversations: async () => {
-    set({ isLoadingConversations: true });
+    // Show the spinner only on the first load — refreshes (reconnect, new
+    // group, etc.) update the list in place instead of blanking it.
+    if (get().conversations.length === 0) set({ isLoadingConversations: true });
     try {
       const { data } = await api.get('/conversations');
-      set({ conversations: data.conversations || data || [], isLoadingConversations: false });
+      set({ conversations: data.conversations || data || [], isLoadingConversations: false, conversationsError: false });
     } catch (err) {
       console.error('Failed to fetch conversations:', err);
-      set({ isLoadingConversations: false });
+      set({ isLoadingConversations: false, conversationsError: get().conversations.length === 0 });
     }
   },
 

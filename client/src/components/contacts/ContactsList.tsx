@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useNavigate } from 'react-router-dom';
 import { Users, MessageSquare, Phone, Loader2, Search } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
@@ -29,29 +30,32 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function ContactsList({ searchQuery }: ContactsListProps) {
   const navigate = useNavigate();
-  const { user: currentUser } = useAuthStore();
-  const { setSidebarTab } = useUIStore();
+  const { user: currentUser } = useAuthStore(useShallow((s) => ({ user: s.user })));
+  const { setSidebarTab } = useUIStore(useShallow((s) => ({ setSidebarTab: s.setSidebarTab })));
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [hoveredAction, setHoveredAction] = useState<string | null>(null);
 
   useEffect(() => {
+    let first = true;
     const fetchUsers = async () => {
-      setLoading(true);
+      // Background refreshes must not swap the list for a spinner every 30s.
+      if (first) setLoading(true);
       try {
         const { data } = await api.get('/users', { params: { limit: 200 } });
         setUsers(data.users || []);
       } catch (err) {
         console.error('Failed to fetch users:', err);
       } finally {
-        setLoading(false);
+        if (first) setLoading(false);
+        first = false;
       }
     };
     fetchUsers();
 
-    // Refresh every 30s for presence updates
-    const interval = setInterval(fetchUsers, 30000);
+    // Refresh every 30s for presence updates (skipped while the tab is hidden)
+    const interval = setInterval(() => { if (!document.hidden) fetchUsers(); }, 30000);
     return () => clearInterval(interval);
   }, []);
 
@@ -245,7 +249,7 @@ export default function ContactsList({ searchQuery }: ContactsListProps) {
                   {/* Action buttons (visible on hover) */}
                   {isHovered && (
                     <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                      <button
+                      <button aria-label="Send message"
                         onClick={(e) => { e.stopPropagation(); handleStartDM(contact.id); }}
                         onMouseEnter={() => setHoveredAction(`msg-${contact.id}`)}
                         onMouseLeave={() => setHoveredAction(null)}
@@ -261,7 +265,7 @@ export default function ContactsList({ searchQuery }: ContactsListProps) {
                       >
                         <MessageSquare size={15} />
                       </button>
-                      <button
+                      <button aria-label="Audio call"
                         onMouseEnter={() => setHoveredAction(`call-${contact.id}`)}
                         onMouseLeave={() => setHoveredAction(null)}
                         title="Audio call"

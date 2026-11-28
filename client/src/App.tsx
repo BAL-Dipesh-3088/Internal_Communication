@@ -1,13 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import LoginPage from '@/components/auth/LoginPage';
 import AppLayout from '@/components/layout/AppLayout';
 import ChatWindow from '@/components/chat/ChatWindow';
-import AdminDashboard from '@/components/admin/AdminDashboard';
-import MeetingJoinPage from '@/components/calls/MeetingJoinPage';
 import ForcePasswordChange from '@/components/auth/ForcePasswordChange';
 import { Loader2 } from 'lucide-react';
+import DialogHost from '@/components/common/DialogHost';
+
+// Admin and the meeting-link page are rarely opened — load them on demand.
+const AdminDashboard = lazy(() => import('@/components/admin/AdminDashboard'));
+const MeetingJoinPage = lazy(() => import('@/components/calls/MeetingJoinPage'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuthStore();
@@ -89,14 +92,15 @@ export default function App() {
         >
           <Route index element={<ChatWindow />} />
           <Route path="chat/:conversationId" element={<ChatWindow />} />
-          <Route path="admin" element={<AdminDashboard />} />
+          <Route path="admin" element={<Suspense fallback={null}><AdminDashboard /></Suspense>} />
           {/* Shareable meeting link — anyone in the org with the URL can preview + join */}
-          <Route path="meeting/:callId" element={<MeetingJoinPage />} />
+          <Route path="meeting/:callId" element={<Suspense fallback={null}><MeetingJoinPage /></Suspense>} />
         </Route>
 
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <DialogHost />
     </BrowserRouter>
   );
 }

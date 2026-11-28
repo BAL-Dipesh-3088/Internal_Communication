@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Calendar, ChevronLeft, ChevronRight, Plus, Clock, MapPin,
   Check, X, HelpCircle, Trash2, Edit3, Loader2, Users, Video,
@@ -113,7 +114,7 @@ function getAvatarColor(name: string): string {
    MAIN COMPONENT
    =================================================================== */
 export default function CalendarWindow() {
-  const { user } = useAuthStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<ViewMode>('week');
   const [events, setEvents] = useState<CalendarEvent[]>([]);

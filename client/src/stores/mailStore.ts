@@ -58,10 +58,12 @@ interface MailState {
 let knownIds: Set<string> | null = null; // null = first load not done (no sound yet)
 let lastSnapshot: InboxMail[] = [];
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+let lastInboxAt = 0; // when the inbox was last fetched by anyone (badge poll or the Mail window)
 
 export const useMailStore = create<MailState>((set, get) => {
   function processInbox(mails: InboxMail[]) {
     lastSnapshot = mails;
+    lastInboxAt = Date.now();
     const readIds = getReadIds();
     // Unread = NOT marked \Seen on the server AND not in our local read cache.
     const unread = mails.filter((m) => !m.seen && !readIds.has(m.id)).length;
@@ -119,7 +121,13 @@ export const useMailStore = create<MailState>((set, get) => {
     startPolling: () => {
       if (pollTimer) return; // already running
       get().refreshInbox();
-      pollTimer = setInterval(() => get().refreshInbox(), POLL_MS);
+      pollTimer = setInterval(() => {
+        // The open Mail window refreshes the inbox on its own and feeds the
+        // result in via ingestInbox — skip this tick if that just happened,
+        // so the mail server isn't asked for the same inbox twice.
+        if (Date.now() - lastInboxAt < POLL_MS - 2_000) return;
+        get().refreshInbox();
+      }, POLL_MS);
     },
 
     stopPolling: () => {

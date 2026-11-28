@@ -250,7 +250,7 @@ export default function EmployeeIdsTab() {
                             {(editor.phase === 'verifying' || editor.phase === 'saving') && (
                               <Loader2 size={15} color="#6264A7" style={{ animation: 'spin 1s linear infinite' }} />
                             )}
-                            <button onClick={() => setEditor({ phase: 'closed' })} title="Cancel" style={{ padding: 6, borderRadius: 7, border: 'none', background: 'transparent', color: '#8B8CA7', cursor: 'pointer', display: 'flex' }}>
+                            <button aria-label="Cancel" onClick={() => setEditor({ phase: 'closed' })} title="Cancel" style={{ padding: 6, borderRadius: 7, border: 'none', background: 'transparent', color: '#8B8CA7', cursor: 'pointer', display: 'flex' }}>
                               <X size={14} />
                             </button>
                           </div>

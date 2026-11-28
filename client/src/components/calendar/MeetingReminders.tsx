@@ -212,7 +212,7 @@ function ReminderCard({ event, now, onDismiss, onJoin }: { event: UpcomingEvent;
             <span style={{ fontSize: 12, fontWeight: 700, color: accent, whiteSpace: 'nowrap' }}>
               {startsInLabel(event.start_time, now)}
             </span>
-            <button
+            <button aria-label="Dismiss"
               onClick={onDismiss}
               title="Dismiss"
               style={{ width: 24, height: 24, borderRadius: 6, border: 'none', background: 'transparent', color: '#A0A1BC', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}

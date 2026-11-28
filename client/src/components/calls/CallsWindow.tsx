@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, PhoneCall,
   Video, Clock, Loader2, RefreshCw, Search,
@@ -78,8 +79,8 @@ function getAvatarColor(name: string): string {
    MAIN COMPONENT
    =================================================================== */
 export default function CallsWindow() {
-  const { user } = useAuthStore();
-  const { makeCall } = useCallStore();
+  const { user } = useAuthStore(useShallow((s) => ({ user: s.user })));
+  const { makeCall } = useCallStore(useShallow((s) => ({ makeCall: s.makeCall })));
   const [calls, setCalls] = useState<CallRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -422,7 +423,7 @@ function HoverActionBtn({ icon, label, color, hoverBg, onClick }: {
 }) {
   const [hovered, setHovered] = useState(false);
   return (
-    <button
+    <button aria-label={label}
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -446,7 +447,7 @@ function HoverActionBtn({ icon, label, color, hoverBg, onClick }: {
 function RefreshButton({ onClick }: { onClick: () => void }) {
   const [hovered, setHovered] = useState(false);
   return (
-    <button
+    <button aria-label="Refresh"
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}

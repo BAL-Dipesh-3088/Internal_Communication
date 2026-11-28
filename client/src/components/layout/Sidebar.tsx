@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   MessageSquare,
@@ -25,9 +26,9 @@ import SettingsModal from '../settings/SettingsModal';
 export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, logout } = useAuthStore();
-  const { conversations } = useChatStore();
-  const { createGroupOpen, setCreateGroupOpen, sidebarTab, setSidebarTab } = useUIStore();
+  const { user, logout } = useAuthStore(useShallow((s) => ({ user: s.user, logout: s.logout })));
+  const { conversations } = useChatStore(useShallow((s) => ({ conversations: s.conversations })));
+  const { createGroupOpen, setCreateGroupOpen, sidebarTab, setSidebarTab } = useUIStore(useShallow((s) => ({ createGroupOpen: s.createGroupOpen, setCreateGroupOpen: s.setCreateGroupOpen, sidebarTab: s.sidebarTab, setSidebarTab: s.setSidebarTab })));
   const activeTab = sidebarTab;
   const setActiveTab = setSidebarTab;
   const [searchQuery, setSearchQuery] = useState('');
@@ -196,7 +197,7 @@ export default function Sidebar() {
                 {activeTab === 'chat' ? 'Chat' : activeTab === 'contacts' ? 'Contacts' : activeTab === 'calls' ? 'Calls' : 'Email'}
               </h2>
               {activeTab === 'chat' && (
-                <button
+                <button aria-label="New conversation"
                   onClick={() => setCreateGroupOpen(true)}
                   style={{
                     padding: 6,
@@ -295,7 +296,7 @@ function NavButton({
   label: string;
 }) {
   return (
-    <button
+    <button aria-label={label}
       onClick={onClick}
       title={label}
       style={{

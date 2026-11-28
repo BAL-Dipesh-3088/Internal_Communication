@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Eye, EyeOff, Loader2, ArrowRight,
@@ -11,7 +12,7 @@ import LoginHelpModal, { LoginFeedbackModal } from './LoginHelpModal';
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const { login, isLoading, error, clearError } = useAuthStore(useShallow((s) => ({ login: s.login, isLoading: s.isLoading, error: s.error, clearError: s.clearError })));
   const [username, setUsername]         = useState('');
   const [password, setPassword]         = useState('');
   const [showPassword, setShowPassword] = useState(false);
