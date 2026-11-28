@@ -27,7 +27,7 @@ export const config = {
     port: parseInt(process.env.DB_PORT || '5432', 10),
     name: process.env.DB_NAME || 'connecthub',
     user: process.env.DB_USER || 'connecthub',
-    password: process.env.DB_PASSWORD || '***REMOVED***',
+    password: process.env.DB_PASSWORD || '', // no hardcoded fallback — must come from server/.env
   },
 
   redis: {
