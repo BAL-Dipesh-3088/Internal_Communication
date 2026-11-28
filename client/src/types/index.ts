@@ -9,7 +9,6 @@ export interface User {
   department: string | null;
   designation: string | null;
   sip_extension: string | null;
-  sip_password: string | null;
   status: 'online' | 'offline' | 'away' | 'busy' | 'dnd';
   status_message?: string | null;
   last_seen: string;
@@ -27,7 +26,6 @@ export interface AuthTokens {
 export interface LoginResponse {
   user: User;
   tokens: AuthTokens;
-  sipPassword?: string;
 }
 
 // ===== Conversation Types =====

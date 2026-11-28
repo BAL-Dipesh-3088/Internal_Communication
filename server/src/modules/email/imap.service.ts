@@ -167,8 +167,6 @@ export async function fetchEmails(folder: string = 'INBOX', limit: number = 30, 
             inReplyTo: parsed.inReplyTo || undefined,
             references: rawRefs.length > 0 ? rawRefs : undefined,
           });
-          // Debug logging — log EVERY email's threading info so we can diagnose
-          console.log(`[IMAP FETCH] UID=${message.uid} subject="${(parsed.subject || '').substring(0, 40)}" msgId=${parsed.messageId || 'NONE'} inReplyTo=${parsed.inReplyTo || 'NONE'} refs=${rawRefs.length}`);
         } catch (parseErr) {
           // Skip emails that fail to parse
           console.warn('[IMAP] Failed to parse message UID', message.uid);
@@ -379,7 +377,7 @@ export async function fetchThreadByMessageIds(
                 })),
                 messageId: parsed.messageId || undefined,
               });
-              console.log(`[IMAP THREAD] matched & parsed UID=${message.uid} subject="${(parsed.subject || '').substring(0, 40)}" attachments=${(parsed.attachments || []).length}`);
+              console.log(`[IMAP THREAD] matched & parsed UID=${message.uid} attachments=${(parsed.attachments || []).length}`);
             } catch (parseErr: any) {
               console.warn('[IMAP THREAD] Parse error:', parseErr.message);
             }

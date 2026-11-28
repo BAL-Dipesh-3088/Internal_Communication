@@ -67,7 +67,6 @@ export class AuthService {
         display_name: user.display_name,
         role: user.role,
         sip_extension: user.sip_extension,
-        sip_password: sipPassword,
         department: user.department,
         designation: user.designation,
         avatar_url: user.avatar_url,
@@ -78,7 +77,6 @@ export class AuthService {
         accessToken: generateAccessToken(payload),
         refreshToken: generateRefreshToken(payload),
       },
-      sipPassword,
     };
   }
 
@@ -96,7 +94,7 @@ export class AuthService {
     }
 
     const result = await query(
-      `SELECT id, username, email, password_hash, display_name, role, sip_extension, sip_password,
+      `SELECT id, username, email, password_hash, display_name, role, sip_extension,
               department, designation, avatar_url, status, is_active, must_change_password, token_version
        FROM users WHERE username = $1 OR employee_id = $2 LIMIT 1`,
       [input.username, input.username.trim()]
@@ -142,7 +140,6 @@ export class AuthService {
         display_name: user.display_name,
         role: user.role,
         sip_extension: user.sip_extension,
-        sip_password: user.sip_password,
         department: user.department,
         designation: user.designation,
         avatar_url: user.avatar_url,
@@ -157,7 +154,6 @@ export class AuthService {
         accessToken: generateAccessToken(payload),
         refreshToken: generateRefreshToken(payload),
       },
-      sipPassword: user.sip_password,
     };
   }
 

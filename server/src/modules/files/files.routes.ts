@@ -8,6 +8,7 @@ import { query } from '../../database/connection';
 import { config } from '../../config';
 import { getIO } from '../../services/socket.service';
 import { clampInt, clampOffset } from '../../utils/clamp';
+import { sendServerError } from '../../utils/http-error';
 
 const router = Router();
 
@@ -199,7 +200,7 @@ router.post(
       });
     } catch (err: any) {
       console.error('[FILES] Upload error:', err.message);
-      res.status(500).json({ error: err.message });
+      sendServerError(res, err);
     }
   }
 );
@@ -253,7 +254,7 @@ router.get(
         total: parseInt(countResult.rows[0].total),
       });
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      sendServerError(res, err);
     }
   }
 );
@@ -282,7 +283,7 @@ router.delete(
 
       res.json({ deleted: true });
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      sendServerError(res, err);
     }
   }
 );
@@ -309,7 +310,7 @@ router.post(
 
       res.json({ avatarUrl });
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      sendServerError(res, err);
     }
   }
 );

@@ -1,5 +1,5 @@
 import express from 'express';
-import { createServer as createHttpServer, IncomingMessage } from 'http';
+import { createServer as createHttpServer } from 'http';
 import { createServer as createHttpsServer } from 'https';
 import fs from 'fs';
 import cors from 'cors';
@@ -7,7 +7,6 @@ import helmet from 'helmet';
 import compression from 'compression';
 import morgan from 'morgan';
 import path from 'path';
-import { WebSocket, WebSocketServer } from 'ws';
 import { config } from './config';
 import { testConnection, query } from './database/connection';
 import { runMigrations } from './database/migrate';
@@ -128,7 +127,11 @@ async function bootstrap() {
   }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
-  app.use(morgan('dev'));
+  // Request log: short format in production (no user-agent / referrer noise),
+  // and skip the health probe so it doesn't flood the log.
+  app.use(morgan(config.isDev ? 'dev' : 'short', {
+    skip: (req) => req.url === '/api/health',
+  }));
 
   // Static files (uploads)
   // SECURITY: uploaded files are served from our own origin, so anything a
@@ -199,93 +202,10 @@ async function bootstrap() {
   // 5. Init Socket.IO
   initSocketIO(httpServer);
 
-  // 6. WSS Proxy — Proxies browser SIP.js WebSocket to UCM6304
-  // Solves self-signed certificate issue permanently
-  const wssProxy = new WebSocketServer({ noServer: true });
-  let activeProxyConnections = 0;
-
-  httpServer.on('upgrade', (req: IncomingMessage, socket, head) => {
-    const pathname = req.url || '';
-
-    // Only handle /wss-proxy — let Socket.IO handle /socket.io/
-    if (pathname === '/wss-proxy') {
-      wssProxy.handleUpgrade(req, socket, head, (browserWs) => {
-        activeProxyConnections++;
-        console.log(`[WSS-PROXY] Browser connected (active: ${activeProxyConnections})`);
-
-        // Connect to the real UCM6304 WebSocket
-        const ucmWs = new WebSocket(config.ucm.wssUrl, {
-          rejectUnauthorized: false, // Accept UCM's self-signed cert (internal hardware)
-        });
-
-        let ucmReady = false;
-        const pendingMessages: (string | Buffer)[] = [];
-
-        ucmWs.on('open', () => {
-          ucmReady = true;
-          console.log('[WSS-PROXY] Connected to UCM6304');
-          // Flush any messages that arrived before UCM connection was ready
-          for (const msg of pendingMessages) {
-            ucmWs.send(msg);
-          }
-          pendingMessages.length = 0;
-        });
-
-        // Browser → UCM
-        browserWs.on('message', (data: Buffer | string) => {
-          if (ucmReady && ucmWs.readyState === WebSocket.OPEN) {
-            ucmWs.send(data);
-          } else {
-            pendingMessages.push(data);
-          }
-        });
-
-        // UCM → Browser
-        ucmWs.on('message', (data: Buffer | string) => {
-          if (browserWs.readyState === WebSocket.OPEN) {
-            browserWs.send(data);
-          }
-        });
-
-        // Close handling
-        browserWs.on('close', (code, reason) => {
-          activeProxyConnections--;
-          console.log(`[WSS-PROXY] Browser disconnected (code: ${code}, active: ${activeProxyConnections})`);
-          if (ucmWs.readyState === WebSocket.OPEN || ucmWs.readyState === WebSocket.CONNECTING) {
-            ucmWs.close();
-          }
-        });
-
-        ucmWs.on('close', (code, reason) => {
-          console.log(`[WSS-PROXY] UCM disconnected (code: ${code})`);
-          if (browserWs.readyState === WebSocket.OPEN) {
-            browserWs.close();
-          }
-        });
-
-        // Error handling
-        browserWs.on('error', (err) => {
-          console.error('[WSS-PROXY] Browser WS error:', err.message);
-          if (ucmWs.readyState === WebSocket.OPEN) ucmWs.close();
-        });
-
-        ucmWs.on('error', (err) => {
-          console.error('[WSS-PROXY] UCM WS error:', err.message);
-          if (browserWs.readyState === WebSocket.OPEN) {
-            browserWs.close(1011, 'UCM connection failed');
-          }
-        });
-      });
-    }
-    // If not /wss-proxy, do nothing — Socket.IO handles /socket.io/ upgrades internally
-  });
-
-  // 7. Start server
+  // 6. Start server
   httpServer.listen(config.port, '0.0.0.0', () => {
     console.log(`\n[SERVER] Running on http://0.0.0.0:${config.port}`);
     console.log(`[SERVER] Socket.IO ready`);
-    console.log(`[SERVER] UCM6304 API: ${config.ucm.apiUrl}`);
-    console.log(`[SERVER] UCM6304 WSS: ${config.ucm.wssUrl}`);
     console.log(`[SERVER] Environment: ${config.nodeEnv}\n`);
   });
 }

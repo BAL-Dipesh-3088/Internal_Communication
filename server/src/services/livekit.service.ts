@@ -72,7 +72,6 @@ export function generateAccessToken(opts: MintTokenOptions): Promise<string> {
     canPublishData: true,
     canUpdateOwnMetadata: true,
     roomAdmin: !!opts.isHost,
-    roomCreate: !!opts.isHost,
   });
 
   return at.toJwt();

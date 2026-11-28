@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { AuthService } from './auth.service';
 import { authMiddleware, AuthRequest } from '../../middleware/auth';
 import { z } from 'zod';
+import { sendServerError } from '../../utils/http-error';
 
 const router = Router();
 const authService = new AuthService();
@@ -100,7 +101,7 @@ router.post('/register', registerLimiter, async (req: Request, res: Response) =>
     res.status(201).json(result);
   } catch (err: any) {
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: 'Validation failed', details: err.errors });
+      return res.status(400).json({ error: 'Validation failed', details: err.issues });
     }
     res.status(400).json({ error: err.message });
   }
@@ -121,7 +122,7 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
     res.json(result);
   } catch (err: any) {
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: 'Validation failed', details: err.errors });
+      return res.status(400).json({ error: 'Validation failed', details: err.issues });
     }
     res.status(401).json({ error: err.message });
   }
@@ -147,7 +148,7 @@ router.post('/logout', authMiddleware, async (req: AuthRequest, res: Response) =
     await authService.logout(req.user!.userId);
     res.json({ message: 'Logged out successfully' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -156,7 +157,7 @@ router.get('/me', authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     const { query: dbQuery } = await import('../../database/connection');
     const result = await dbQuery(
-      `SELECT id, username, email, display_name, role, sip_extension, sip_password,
+      `SELECT id, username, email, display_name, role, sip_extension,
               department, designation, avatar_url, status, status_message, last_seen, created_at,
               must_change_password
        FROM users WHERE id = $1`,
@@ -174,7 +175,6 @@ router.get('/me', authMiddleware, async (req: AuthRequest, res: Response) => {
         display_name: u.display_name,
         role: u.role,
         sip_extension: u.sip_extension,
-        sip_password: u.sip_password,
         department: u.department,
         designation: u.designation,
         avatar_url: u.avatar_url,
@@ -186,7 +186,7 @@ router.get('/me', authMiddleware, async (req: AuthRequest, res: Response) => {
       },
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -233,7 +233,7 @@ router.post('/change-password', authMiddleware, changePasswordLimiter, async (re
     const payload = { userId: req.user!.userId, username: req.user!.username, role: req.user!.role, tv };
     res.json({ ok: true, tokens: { accessToken: generateAccessToken(payload), refreshToken: generateRefreshToken(payload) } });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -283,7 +283,7 @@ router.get('/help/admins', helpLimiter, async (_req: Request, res: Response) => 
       supportPhone: process.env.SUPPORT_PHONE || '7029398688',
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -327,10 +327,10 @@ router.post('/help/forgot-password', helpLimiter, async (req: Request, res: Resp
       }).catch((err) => console.warn('[Help] forgot-password mail failed:', err?.message));
     }
 
-    console.log(`[Help] Forgot-password request for "${identifier}" (phone ${phone})`);
+    console.log(`[Help] Forgot-password request for "${identifier}" (phone ${phone ? 'provided' : 'none'})`);
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -353,7 +353,7 @@ router.post('/help/feedback', helpLimiter, async (req: Request, res: Response) =
 
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 

@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 // MailComposer is exported by nodemailer for building raw MIME messages
 // We use it to build the message once for BOTH SMTP send and IMAP APPEND
 // (same pattern Outlook/Thunderbird use to keep sent copies in the user's Sent folder)
@@ -13,7 +14,7 @@ const STALWART_PORT = parseInt(process.env.STALWART_SMTP_PORT || '587');
 const STALWART_SECURE = process.env.STALWART_SMTP_SECURE === 'true';
 
 // Per-user Stalwart SMTP — each user authenticates with their own mail_password
-function createUserStalwartTransport(userLoginName: string, mailPassword: string): nodemailer.Transporter {
+function createUserStalwartTransport(userLoginName: string, mailPassword: string): Transporter {
   return nodemailer.createTransport({
     host: STALWART_HOST,
     port: STALWART_PORT,
@@ -160,7 +161,9 @@ export async function sendEmail(options: SendEmailOptions): Promise<{ messageId:
 
   // ALL mail routed through Stalwart — user authenticates as themselves
   const transport = createUserStalwartTransport(userLogin, mailPass);
-  const fromAddress = `"${senderName}" <${senderEmail}>`;
+  // Object form lets nodemailer quote/encode the display name safely
+  // (a name containing quotes, commas or line breaks can't break the header).
+  const fromAddress = { name: String(senderName).replace(/[\r\n]/g, ' '), address: senderEmail };
 
   // Build References header: all ancestor Message-IDs (for threading)
   const referencesHeader = options.references && options.references.length > 0

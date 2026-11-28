@@ -3,6 +3,10 @@ import api from '@/services/api';
 import { connectSocket, disconnectSocket } from '@/services/socket';
 import type { User } from '@/types';
 
+// The old UCM/SIP phone system is retired; clear any SIP secret an older
+// version of the app left in this browser.
+try { localStorage.removeItem('sipPassword'); } catch { /* storage unavailable */ }
+
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
@@ -39,9 +43,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const { data } = await api.post('/auth/login', { username, password });
       localStorage.setItem('accessToken', data.tokens.accessToken);
       localStorage.setItem('refreshToken', data.tokens.refreshToken);
-      if (data.sipPassword) {
-        localStorage.setItem('sipPassword', data.sipPassword);
-      }
       connectSocket(data.tokens.accessToken);
       set({ user: data.user, isAuthenticated: true, isLoading: false });
     } catch (err: any) {
@@ -57,9 +58,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const { data } = await api.post('/auth/register', regData);
       localStorage.setItem('accessToken', data.tokens.accessToken);
       localStorage.setItem('refreshToken', data.tokens.refreshToken);
-      if (data.sipPassword) {
-        localStorage.setItem('sipPassword', data.sipPassword);
-      }
       connectSocket(data.tokens.accessToken);
       set({ user: data.user, isAuthenticated: true, isLoading: false });
     } catch (err: any) {
@@ -93,9 +91,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const { data } = await api.get('/auth/me');
       // Persist SIP password for auto-registration on page refresh
-      if (data.user?.sip_password) {
-        localStorage.setItem('sipPassword', data.user.sip_password);
-      }
       // NOTE: do NOT pass the token captured above — if it was expired, the
       // /auth/me call just rotated it via the 401 interceptor, and the old
       // snapshot would poison the socket handshake. connectSocket reads the

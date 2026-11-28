@@ -3,13 +3,14 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
-import { authMiddleware, AuthRequest } from '../../middleware/auth';
+import { authMiddleware, adminMiddleware, AuthRequest } from '../../middleware/auth';
 import { query } from '../../database/connection';
 import { sendEmail, resolveUserMailCredential } from './email.service';
 import { fetchEmails, testImapConnection, fetchImapAttachment, fetchThreadByMessageIds, markEmailSeen } from './imap.service';
 import { getIO } from '../../services/socket.service';
 import { config } from '../../config';
 import { clampInt, clampOffset } from '../../utils/clamp';
+import { sendServerError } from '../../utils/http-error';
 
 // SECURITY: email attachments must live OUTSIDE the public /uploads static root
 // (config.upload.dir), otherwise anyone could fetch them without logging in.
@@ -64,7 +65,7 @@ router.post('/send', emailUpload.array('attachments', 10), async (req: AuthReque
       ? (req.body.references ? JSON.parse(req.body.references) : undefined)
       : req.body.references;
 
-    console.log(`[SEND] from=${req.user!.userId} to=${JSON.stringify(to)} subject="${subject}" inReplyTo=${inReplyTo || 'NONE'} references=${references ? JSON.stringify(references) : 'NONE'} isMultipart=${isMultipart}`);
+    console.log(`[SEND] from=${req.user!.userId} recipients=${Array.isArray(to) ? to.length : 1} reply=${inReplyTo ? 'yes' : 'no'} isMultipart=${isMultipart}`);
 
     // Process file attachments from multer
     const files = (req.files as Express.Multer.File[]) || [];
@@ -208,7 +209,7 @@ router.get('/sent', async (req: AuthRequest, res: Response) => {
     const count = await query(`SELECT COUNT(*) FROM sent_emails WHERE user_id = $1 AND status = 'sent'`, [req.user!.userId]);
     res.json({ emails: result.rows, total: parseInt(count.rows[0].count) });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -228,7 +229,7 @@ router.post('/draft', async (req: AuthRequest, res: Response) => {
     );
     res.json({ success: true, draft: result.rows[0] });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -246,7 +247,7 @@ router.put('/draft/:id', async (req: AuthRequest, res: Response) => {
     );
     res.json({ success: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -260,7 +261,7 @@ router.get('/drafts', async (req: AuthRequest, res: Response) => {
     );
     res.json({ emails: result.rows, total: result.rows.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -274,7 +275,7 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
     );
     res.json({ success: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -286,7 +287,7 @@ router.put('/:id/restore', async (req: AuthRequest, res: Response) => {
     );
     res.json({ success: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -300,7 +301,7 @@ router.get('/deleted', async (req: AuthRequest, res: Response) => {
     );
     res.json({ emails: result.rows, total: result.rows.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -316,7 +317,7 @@ router.get('/counts', async (req: AuthRequest, res: Response) => {
     result.rows.forEach((r: any) => { counts[r.status] = parseInt(r.count); });
     res.json(counts);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -388,7 +389,7 @@ router.get('/attachment/:fileId', async (req: AuthRequest, res: Response) => {
     setAttachmentDownloadHeaders(res, fileName);
     res.send(fs.readFileSync(filePath));
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -411,7 +412,7 @@ router.get('/imap-attachment/:uid/:index', async (req: AuthRequest, res: Respons
     setAttachmentDownloadHeaders(res, att.filename);
     res.send(att.content);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -432,19 +433,19 @@ router.get('/contacts', async (req: AuthRequest, res: Response) => {
     );
     res.json({ contacts: result.rows });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
 // ─── SMTP TEST ───────────────────────────────────────────
 
-router.get('/test', async (_req: AuthRequest, res: Response) => {
+router.get('/test', adminMiddleware, async (_req: AuthRequest, res: Response) => {
   try {
     const { getTransporter } = require('./email.service');
     await getTransporter().verify();
     res.json({ status: 'ok', host: process.env.SMTP_HOST, user: process.env.SMTP_USER });
   } catch (err: any) {
-    res.status(500).json({ status: 'error', error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -484,7 +485,8 @@ router.get('/inbox', async (req: AuthRequest, res: Response) => {
     if (cached) {
       return res.json({ emails: cached.emails, total: cached.emails.length, folder, account: cached.account, cached: true, stale: true });
     }
-    res.status(500).json({ error: 'Inbox not available — ' + err.message });
+    console.error('[Error] Inbox not available:', err.message);
+    res.status(500).json({ error: 'Inbox not available' });
   }
 });
 
@@ -508,7 +510,7 @@ router.post('/inbox/:uid/seen', async (req: AuthRequest, res: Response) => {
     res.json({ ok: true });
   } catch (err: any) {
     console.error('[EMAIL] mark-seen error:', err.message);
-    res.status(500).json({ error: 'Failed to mark read — ' + err.message });
+    res.status(500).json({ error: 'Failed to mark read' });
   }
 });
 
@@ -598,18 +600,6 @@ router.get('/thread', async (req: AuthRequest, res: Response) => {
         if (clean) candidates.push(`<${clean}>`);     // re-bracketed
       }
 
-      // DIAGNOSTIC: dump all recent sent_emails Message-IDs so we can see EXACTLY what's stored
-      const recentSent = await query(
-        `SELECT id, user_id, subject, message_id, LENGTH(message_id) as msgid_len
-           FROM sent_emails WHERE status = 'sent'
-           ORDER BY created_at DESC LIMIT 10`,
-      );
-      console.log(`[THREAD] DB diagnostic — recent 10 sent_emails:`);
-      for (const row of recentSent.rows) {
-        console.log(`  id=${row.id} subject="${row.subject}" msgid="${row.message_id}" (len=${row.msgid_len})`);
-      }
-      console.log(`[THREAD] DB query candidates (looking for these exact values):`, candidates);
-
       // Robust lookup: try exact match AND LIKE patterns to handle bracket inconsistencies
       // Build OR conditions: message_id = ANY(candidates) OR message_id LIKE '%bare-id%'
       const bareIds = missingIds.map(id => id.replace(/^<|>$/g, '')).filter(Boolean);
@@ -691,12 +681,12 @@ router.get('/thread', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.get('/imap-test', async (_req: AuthRequest, res: Response) => {
+router.get('/imap-test', adminMiddleware, async (_req: AuthRequest, res: Response) => {
   try {
     const ok = await testImapConnection();
     res.json({ status: ok ? 'ok' : 'error', host: process.env.IMAP_HOST, user: process.env.IMAP_USER });
   } catch (err: any) {
-    res.status(500).json({ status: 'error', error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -713,7 +703,7 @@ router.get('/pins', async (req: AuthRequest, res: Response) => {
     );
     res.json({ pins: result.rows.map((r: any) => r.email_key) });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -730,7 +720,7 @@ router.post('/pins', async (req: AuthRequest, res: Response) => {
     );
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -745,7 +735,7 @@ router.delete('/pins/:emailKey', async (req: AuthRequest, res: Response) => {
     );
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 

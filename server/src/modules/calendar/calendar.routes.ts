@@ -5,6 +5,7 @@ import { query, pool } from '../../database/connection';
 import { getIO } from '../../services/socket.service';
 import { config } from '../../config';
 import { sendInvite, sendUpdate, sendCancellation, type InviteRecipient } from './invite.email';
+import { sendServerError } from '../../utils/http-error';
 
 // One request may not invite unlimited people (mass-invite / mail flood guard).
 const MAX_ATTENDEES = Number(process.env.CALENDAR_MAX_ATTENDEES) || 300;
@@ -133,7 +134,7 @@ router.get('/events', async (req: AuthRequest, res: Response) => {
 
     res.json({ events: result.rows });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -168,7 +169,7 @@ router.get('/events/:eventId', async (req: AuthRequest, res: Response) => {
 
     res.json({ event: result.rows[0] });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -328,7 +329,7 @@ router.post('/events', async (req: AuthRequest, res: Response) => {
     res.status(201).json({ event: fullEvent });
   } catch (err: any) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   } finally {
     client.release();
   }
@@ -452,7 +453,7 @@ router.put('/events/:eventId', async (req: AuthRequest, res: Response) => {
     res.json({ event: updatedEvent });
   } catch (err: any) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   } finally {
     client.release();
   }
@@ -534,7 +535,7 @@ router.delete('/events/:eventId', async (req: AuthRequest, res: Response) => {
 
     res.json({ success: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -576,7 +577,7 @@ router.patch('/events/:eventId/respond', async (req: AuthRequest, res: Response)
 
     res.json({ success: true, status });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -612,7 +613,7 @@ router.get('/reminders/upcoming', async (req: AuthRequest, res: Response) => {
     );
     res.json({ events: result.rows });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 

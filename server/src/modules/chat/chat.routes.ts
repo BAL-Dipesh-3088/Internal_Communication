@@ -5,6 +5,7 @@ import { getIO } from '../../services/socket.service';
 import { z } from 'zod';
 import { isConversationMember, checkOutgoingMessage } from '../../utils/message-guard';
 import { clampInt, clampOffset } from '../../utils/clamp';
+import { sendServerError } from '../../utils/http-error';
 
 const router = Router();
 
@@ -48,7 +49,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
 
     res.json({ conversations: result.rows });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -136,9 +137,9 @@ router.post('/', authMiddleware, async (req: AuthRequest, res: Response) => {
   } catch (err: any) {
     await client.query('ROLLBACK');
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: 'Validation failed', details: err.errors });
+      return res.status(400).json({ error: 'Validation failed', details: err.issues });
     }
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   } finally {
     client.release();
   }
@@ -175,7 +176,7 @@ router.get('/:id', authMiddleware, async (req: AuthRequest, res: Response) => {
 
     res.json(result.rows[0]);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -306,9 +307,9 @@ router.post('/:id/members', authMiddleware, async (req: AuthRequest, res: Respon
   } catch (err: any) {
     await client.query('ROLLBACK');
     if (err instanceof z.ZodError) {
-      return res.status(400).json({ error: 'Validation failed', details: err.errors });
+      return res.status(400).json({ error: 'Validation failed', details: err.issues });
     }
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   } finally {
     client.release();
   }
@@ -384,7 +385,7 @@ router.get('/:id/messages', authMiddleware, async (req: AuthRequest, res: Respon
 
     res.json({ messages: result.rows.reverse() });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -420,7 +421,7 @@ router.get('/:id/read-state', authMiddleware, async (req: AuthRequest, res: Resp
 
     res.json({ readState: result.rows });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -474,7 +475,7 @@ router.post('/:id/messages', authMiddleware, async (req: AuthRequest, res: Respo
 
     res.status(201).json(result.rows[0]);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -495,7 +496,7 @@ router.put('/messages/:id', authMiddleware, async (req: AuthRequest, res: Respon
 
     res.json(result.rows[0]);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -515,7 +516,7 @@ router.delete('/messages/:id', authMiddleware, async (req: AuthRequest, res: Res
 
     res.json({ deleted: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -546,7 +547,7 @@ router.post('/messages/:id/reactions', authMiddleware, async (req: AuthRequest, 
 
     res.json({ action: 'added', emoji });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -574,7 +575,7 @@ router.get('/:id/messages/search', authMiddleware, async (req: AuthRequest, res:
 
     res.json({ messages: result.rows });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 

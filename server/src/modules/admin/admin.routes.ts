@@ -101,7 +101,7 @@ router.get('/users', async (req: AuthRequest, res: Response) => {
 
     let sql = `
       SELECT id, username, email, display_name, avatar_url, role, department, designation,
-             employee_id, sip_extension, sip_password, status, status_message, is_active, last_seen, created_at,
+             employee_id, sip_extension, status, status_message, is_active, last_seen, created_at,
              mail_status, mail_assigned_at, mail_assigned_by, mail_last_test_at, mail_last_test_ok,
              (SELECT COUNT(*) FROM messages WHERE sender_id = users.id AND deleted_at IS NULL) as message_count,
              (SELECT COUNT(*) FROM files WHERE uploaded_by = users.id) as file_count

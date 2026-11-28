@@ -3,6 +3,7 @@ import { authMiddleware, AuthRequest, adminMiddleware } from '../../middleware/a
 import { query } from '../../database/connection';
 import { getOnlineUsers, getUserStatus } from '../../services/redis.service';
 import { clampInt, clampOffset } from '../../utils/clamp';
+import { sendServerError } from '../../utils/http-error';
 
 const router = Router();
 
@@ -57,7 +58,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
 
     res.json({ users, total: users.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -94,7 +95,7 @@ router.get('/:id', authMiddleware, async (req: AuthRequest, res: Response) => {
       created_at: u.created_at,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -123,7 +124,7 @@ router.put('/:id', authMiddleware, async (req: AuthRequest, res: Response) => {
 
     res.json(result.rows[0]);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 

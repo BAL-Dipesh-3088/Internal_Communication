@@ -20,6 +20,7 @@ import { randomUUID } from 'crypto';
 import * as livekit from '../../services/livekit.service';
 import { getIO } from '../../services/socket.service';
 import { startMeetingNotesRecording } from '../ai/meeting-notes.service';
+import { sendServerError } from '../../utils/http-error';
 
 const router = Router();
 router.use(authMiddleware);
@@ -179,7 +180,7 @@ router.get('/active', async (req: AuthRequest, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GroupCall] active error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -267,7 +268,7 @@ router.get('/:callId/info', async (req: AuthRequest, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GroupCall] info error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -302,13 +303,14 @@ router.post('/:callId/title', async (req: AuthRequest, res: Response) => {
     try {
       await livekit.updateRoomMetadata(livekit_room_name, metadata);
     } catch (err: any) {
-      return res.status(502).json({ error: 'LiveKit metadata update failed: ' + err.message });
+      console.error('[Error] LiveKit metadata update failed:', err.message);
+      return res.status(502).json({ error: 'LiveKit metadata update failed' });
     }
 
     res.json({ ok: true, title });
   } catch (err: any) {
     console.error('[GroupCall] title update error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -342,7 +344,7 @@ router.post('/start', async (req: AuthRequest, res: Response) => {
       // Room might already exist — that's OK. Other errors abort.
       if (!String(err.message || '').toLowerCase().includes('already exists')) {
         console.error('[GroupCall] createRoom error:', err.message);
-        return res.status(502).json({ error: 'Failed to create LiveKit room: ' + err.message });
+        return res.status(502).json({ error: 'Failed to create LiveKit room' });
       }
     }
 
@@ -423,7 +425,7 @@ router.post('/start', async (req: AuthRequest, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GroupCall] start error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -450,7 +452,7 @@ router.get('/notes/:callId', async (req: AuthRequest, res: Response) => {
     if (!allowed) return res.status(404).json({ error: 'No notes for this meeting' });
     res.json({ notes });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -494,7 +496,7 @@ router.post('/escalate', async (req: AuthRequest, res: Response) => {
     } catch (err: any) {
       if (!String(err.message || '').toLowerCase().includes('already exists')) {
         console.error('[GroupCall] escalate createRoom error:', err.message);
-        return res.status(502).json({ error: 'Failed to create LiveKit room: ' + err.message });
+        return res.status(502).json({ error: 'Failed to create LiveKit room' });
       }
     }
 
@@ -548,7 +550,7 @@ router.post('/escalate', async (req: AuthRequest, res: Response) => {
     return res.json({ callId, livekit: { wsUrl: livekit.getClientWsUrl(), token, roomName } });
   } catch (err: any) {
     console.error('[GroupCall] escalate error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -664,7 +666,7 @@ router.post('/:callId/join', async (req: AuthRequest, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GroupCall] join error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -794,7 +796,7 @@ router.post('/:callId/invite', async (req: AuthRequest, res: Response) => {
     res.json({ ok: true, invited: { userId: inviteeId, displayName: inviteeName } });
   } catch (err: any) {
     console.error('[GroupCall] invite error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -840,7 +842,7 @@ router.get('/:callId/chat', async (req: AuthRequest, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GroupCall] chat history error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -897,7 +899,7 @@ router.post('/:callId/chat', async (req: AuthRequest, res: Response) => {
     });
   } catch (err: any) {
     console.error('[GroupCall] chat send error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -952,12 +954,13 @@ router.post('/:callId/lower-hand', async (req: AuthRequest, res: Response) => {
     try {
       await livekit.updateParticipantAttributes(livekit_room_name, targetUserId, clearAttrs);
     } catch (err: any) {
-      return res.status(502).json({ error: 'LiveKit update failed: ' + err.message });
+      console.error('[Error] LiveKit update failed:', err.message);
+      return res.status(502).json({ error: 'LiveKit update failed' });
     }
     res.json({ ok: true, lowered: 1 });
   } catch (err: any) {
     console.error('[GroupCall] lower-hand error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -1013,7 +1016,7 @@ router.post('/:callId/end', async (req: AuthRequest, res: Response) => {
     res.json({ ok: true });
   } catch (err: any) {
     console.error('[GroupCall] end error:', err);
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -1051,7 +1054,7 @@ router.post('/:callId/kick', async (req: AuthRequest, res: Response) => {
 
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -1080,12 +1083,13 @@ router.post('/:callId/mute-user', async (req: AuthRequest, res: Response) => {
     try {
       await livekit.muteParticipantAudio(livekit_room_name, targetUserId, mute);
     } catch (err: any) {
-      return res.status(502).json({ error: 'Mute failed: ' + err.message });
+      console.error('[Error] Mute failed:', err.message);
+      return res.status(502).json({ error: 'Mute failed' });
     }
 
     res.json({ ok: true, muted: mute });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -1108,7 +1112,7 @@ router.post('/:callId/decline', async (req: AuthRequest, res: Response) => {
 
     res.json({ ok: true });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 

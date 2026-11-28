@@ -83,9 +83,19 @@ function escapeText(s: string): string {
   return s
     .replace(/\\/g, '\\\\')
     .replace(/\r\n/g, '\\n')
-    .replace(/\n/g, '\\n')
+    .replace(/[\r\n]/g, '\\n')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,');
+}
+
+/** Parameter value (e.g. CN=): quoted, with quotes and line breaks removed. */
+function paramValue(s: string): string {
+  return `"${String(s).replace(/["\r\n]/g, '')}"`;
+}
+
+/** Email in a mailto: value: no whitespace or line breaks allowed. */
+function cleanEmail(s: string): string {
+  return String(s).replace(/\s/g, '');
 }
 
 /**
@@ -152,15 +162,15 @@ export function buildIcs(input: ICalEventInput): string {
   if (input.meetingUrl) push(`URL:${input.meetingUrl}`);
 
   // Organiser
-  push(`ORGANIZER;CN=${escapeText(input.organizerName)}:mailto:${input.organizerEmail}`);
+  push(`ORGANIZER;CN=${paramValue(input.organizerName)}:mailto:${cleanEmail(input.organizerEmail)}`);
 
   // Attendees — one ATTENDEE line each
   for (const a of input.attendees) {
     const role = a.required === false ? 'OPT-PARTICIPANT' : 'REQ-PARTICIPANT';
     const partstat = a.status || 'NEEDS-ACTION';
-    const cn = a.displayName ? `;CN=${escapeText(a.displayName)}` : '';
+    const cn = a.displayName ? `;CN=${paramValue(a.displayName)}` : '';
     push(
-      `ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=${role};PARTSTAT=${partstat};RSVP=TRUE${cn}:mailto:${a.email}`,
+      `ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=${role};PARTSTAT=${partstat};RSVP=TRUE${cn}:mailto:${cleanEmail(a.email)}`,
     );
   }
 

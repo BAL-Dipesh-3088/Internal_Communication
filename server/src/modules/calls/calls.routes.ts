@@ -3,6 +3,7 @@ import { authMiddleware, AuthRequest } from '../../middleware/auth';
 import { query } from '../../database/connection';
 import groupCallRoutes from './group-call.routes';
 import { clampInt, clampOffset } from '../../utils/clamp';
+import { sendServerError } from '../../utils/http-error';
 
 const router = Router();
 
@@ -108,7 +109,7 @@ router.get('/history', authMiddleware, async (req: AuthRequest, res: Response) =
 
     res.json({ calls: merged });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -127,7 +128,7 @@ router.post('/', authMiddleware, async (req: AuthRequest, res: Response) => {
 
     res.status(201).json(result.rows[0]);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
@@ -151,7 +152,7 @@ router.put('/:id', authMiddleware, async (req: AuthRequest, res: Response) => {
 
     res.json(result.rows[0]);
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    sendServerError(res, err);
   }
 });
 
