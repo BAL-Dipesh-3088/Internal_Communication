@@ -9,6 +9,7 @@ import { sendEmail, resolveUserMailCredential } from './email.service';
 import { fetchEmails, testImapConnection, fetchImapAttachment, fetchThreadByMessageIds, markEmailSeen } from './imap.service';
 import { getIO } from '../../services/socket.service';
 import { config } from '../../config';
+import { clampInt, clampOffset } from '../../utils/clamp';
 
 // SECURITY: email attachments must live OUTSIDE the public /uploads static root
 // (config.upload.dir), otherwise anyone could fetch them without logging in.
@@ -202,7 +203,7 @@ router.get('/sent', async (req: AuthRequest, res: Response) => {
       `SELECT id, to_addresses, cc_addresses, bcc_addresses, subject, html_body, text_body, message_id, status, created_at, attachments
        FROM sent_emails WHERE user_id = $1 AND status = 'sent'
        ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-      [req.user!.userId, parseInt(limit as string), parseInt(offset as string)]
+      [req.user!.userId, clampInt(limit, 50, 200), clampOffset(offset)]
     );
     const count = await query(`SELECT COUNT(*) FROM sent_emails WHERE user_id = $1 AND status = 'sent'`, [req.user!.userId]);
     res.json({ emails: result.rows, total: parseInt(count.rows[0].count) });
@@ -473,7 +474,7 @@ router.get('/inbox', async (req: AuthRequest, res: Response) => {
 
   try {
     const cred = await resolveUserMailCredential(userId);
-    const emails = await fetchEmails(folder as string, parseInt(limit as string), cred.loginName, cred.mailPassword);
+    const emails = await fetchEmails(folder as string, clampInt(limit, 200, 500), cred.loginName, cred.mailPassword);
     inboxCache.set(cacheKey, { emails, account: cred.email, ts: Date.now() });
     res.json({ emails, total: emails.length, folder, account: cred.email });
   } catch (err: any) {

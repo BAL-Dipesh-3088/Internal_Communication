@@ -7,6 +7,7 @@ import { setUserOnline, setUserOffline, setTyping, clearTyping, refreshPresence,
 import { AuthPayload } from '../middleware/auth';
 import { checkRateLimit } from '../middleware/socketRateLimit';
 import { isConversationMember, checkOutgoingMessage } from '../utils/message-guard';
+import { checkSession } from './session.service';
 
 let io: Server;
 
@@ -34,8 +35,12 @@ export function initSocketIO(httpServer: HttpServer): Server {
       const decoded = jwt.verify(token as string, config.jwt.secret) as AuthPayload;
       // No realtime access until a temporary password has been replaced.
       if (decoded.mcp) return next(new Error('Password change required'));
-      socket.user = decoded;
-      next();
+      // Disabled account / revoked session → refuse (client refresh then fails → login).
+      checkSession(decoded.userId, decoded.tv).then((problem) => {
+        if (problem) return next(new Error('Invalid token'));
+        socket.user = decoded;
+        next();
+      }).catch(() => next(new Error('Service unavailable')));
     } catch (err) {
       next(new Error('Invalid token'));
     }
@@ -81,11 +86,13 @@ export function initSocketIO(httpServer: HttpServer): Server {
     socket.on('group-call:leave', (data) => handleGroupCallLeave(socket, user, data));
 
     // ---- SCREEN SHARE EVENTS ----
-    socket.on('screen-share:started', (data: { conversationId: string }) => {
-      socket.to(data.conversationId).emit('screen-share:started', { from: user.userId, fromName: user.username });
+    socket.on('screen-share:started', async (data: { conversationId: string }) => {
+      if (!(await isConversationMember(data?.conversationId, user.userId))) return;
+      socket.to(`conv:${data.conversationId}`).emit('screen-share:started', { from: user.userId, fromName: user.username });
     });
-    socket.on('screen-share:stopped', (data: { conversationId: string }) => {
-      socket.to(data.conversationId).emit('screen-share:stopped', { from: user.userId });
+    socket.on('screen-share:stopped', async (data: { conversationId: string }) => {
+      if (!(await isConversationMember(data?.conversationId, user.userId))) return;
+      socket.to(`conv:${data.conversationId}`).emit('screen-share:stopped', { from: user.userId });
     });
 
     // ---- WEBRTC SIGNALING (peer-to-peer call negotiation) ----
@@ -320,6 +327,9 @@ async function handleMessageDelete(
 
 async function handleReaction(socket: AuthenticatedSocket, user: AuthPayload, data: { messageId: string; emoji: string }) {
   try {
+    const owner = await query('SELECT conversation_id FROM messages WHERE id = $1', [data?.messageId]);
+    if (owner.rows.length === 0 || !(await isConversationMember(owner.rows[0].conversation_id, user.userId))) return;
+    if (typeof data.emoji !== 'string' || data.emoji.length > 32) return;
     // Toggle reaction
     const existing = await query(
       'DELETE FROM message_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3 RETURNING id',
@@ -353,6 +363,7 @@ async function handleReaction(socket: AuthenticatedSocket, user: AuthPayload, da
 
 async function handleMessageRead(socket: AuthenticatedSocket, user: AuthPayload, data: { conversationId: string; messageId: string }) {
   try {
+    if (!(await isConversationMember(data?.conversationId, user.userId))) return;
     await query(
       `UPDATE conversation_members SET last_read_message_id = $1, last_read_at = NOW()
        WHERE conversation_id = $2 AND user_id = $3`,
@@ -383,6 +394,7 @@ async function handleMessageRead(socket: AuthenticatedSocket, user: AuthPayload,
 
 async function handleTypingStart(socket: AuthenticatedSocket, user: AuthPayload, data: { conversationId: string }) {
   if (!checkRateLimit(user.userId, 'typing:start', 5, 3000).allowed) return;
+  if (!(await isConversationMember(data?.conversationId, user.userId))) return;
   await setTyping(user.userId, data.conversationId);
   socket.to(`conv:${data.conversationId}`).emit('typing:start', {
     conversationId: data.conversationId,
@@ -392,6 +404,7 @@ async function handleTypingStart(socket: AuthenticatedSocket, user: AuthPayload,
 }
 
 async function handleTypingStop(socket: AuthenticatedSocket, user: AuthPayload, data: { conversationId: string }) {
+  if (!(await isConversationMember(data?.conversationId, user.userId))) return;
   await clearTyping(user.userId, data.conversationId);
   socket.to(`conv:${data.conversationId}`).emit('typing:stop', {
     conversationId: data.conversationId,
@@ -451,7 +464,7 @@ async function handleCallReject(socket: AuthenticatedSocket, user: AuthPayload, 
 }
 
 async function handleCallEnd(socket: AuthenticatedSocket, user: AuthPayload, data: any) {
-  if (data.conversationId) {
+  if (data?.conversationId && await isConversationMember(data.conversationId, user.userId)) {
     io.to(`conv:${data.conversationId}`).emit('call:ended', {
       userId: user.userId,
     });
@@ -529,6 +542,7 @@ async function handleGroupCallStart(
   data: { conversationId: string; callType: string; groupName?: string }
 ) {
   try {
+    if (!(await isConversationMember(data?.conversationId, user.userId))) return;
     const redis = getRedis();
     const redisKey = `groupcall:${data.conversationId}`;
 
@@ -583,6 +597,7 @@ async function handleGroupCallJoin(
   data: { conversationId: string }
 ) {
   try {
+    if (!(await isConversationMember(data?.conversationId, user.userId))) return;
     const redis = getRedis();
     const redisKey = `groupcall:${data.conversationId}`;
 
@@ -630,6 +645,7 @@ async function handleGroupCallLeave(
   data: { conversationId: string }
 ) {
   try {
+    if (!(await isConversationMember(data?.conversationId, user.userId))) return;
     const redis = getRedis();
     const redisKey = `groupcall:${data.conversationId}`;
 

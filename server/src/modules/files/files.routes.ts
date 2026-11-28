@@ -7,6 +7,7 @@ import { authMiddleware, AuthRequest } from '../../middleware/auth';
 import { query } from '../../database/connection';
 import { config } from '../../config';
 import { getIO } from '../../services/socket.service';
+import { clampInt, clampOffset } from '../../utils/clamp';
 
 const router = Router();
 
@@ -239,7 +240,7 @@ router.get(
       }
 
       sql += ` ORDER BY f.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`;
-      params.push(parseInt(limit as string), parseInt(offset as string));
+      params.push(clampInt(limit, 50, 200), clampOffset(offset));
 
       const result = await query(sql, params);
       const countResult = await query(

@@ -4,6 +4,7 @@ import { query, getClient } from '../../database/connection';
 import { getIO } from '../../services/socket.service';
 import { z } from 'zod';
 import { isConversationMember, checkOutgoingMessage } from '../../utils/message-guard';
+import { clampInt, clampOffset } from '../../utils/clamp';
 
 const router = Router();
 
@@ -377,7 +378,7 @@ router.get('/:id/messages', authMiddleware, async (req: AuthRequest, res: Respon
     }
 
     sql += ` ORDER BY m.sequence_number DESC LIMIT $${paramIndex}`;
-    params.push(parseInt(limit as string));
+    params.push(clampInt(limit, 50, 200));
 
     const result = await query(sql, params);
 
@@ -523,6 +524,10 @@ router.post('/messages/:id/reactions', authMiddleware, async (req: AuthRequest, 
   try {
     const { emoji } = req.body;
     if (!emoji) return res.status(400).json({ error: 'Emoji required' });
+    const owner = await query('SELECT conversation_id FROM messages WHERE id = $1', [req.params.id]);
+    if (owner.rows.length === 0 || !(await isConversationMember(owner.rows[0].conversation_id, req.user!.userId))) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
 
     // Toggle: remove if exists, add if not
     const existing = await query(
@@ -550,6 +555,9 @@ router.get('/:id/messages/search', authMiddleware, async (req: AuthRequest, res:
   try {
     const { q, limit = '20' } = req.query;
     if (!q) return res.status(400).json({ error: 'Search query required' });
+    if (req.user!.role !== 'admin' && !(await isConversationMember(String(req.params.id), req.user!.userId))) {
+      return res.status(403).json({ error: 'Not a member' });
+    }
 
     const result = await query(
       `SELECT m.id, m.content, m.type, m.created_at,
@@ -561,7 +569,7 @@ router.get('/:id/messages/search', authMiddleware, async (req: AuthRequest, res:
          AND m.deleted_at IS NULL
        ORDER BY ts_rank(m.search_vector, plainto_tsquery('english', $2)) DESC
        LIMIT $3`,
-      [req.params.id, q, parseInt(limit as string)]
+      [req.params.id, q, clampInt(limit, 20, 50)]
     );
 
     res.json({ messages: result.rows });

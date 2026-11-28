@@ -6,6 +6,9 @@ import { getIO } from '../../services/socket.service';
 import { config } from '../../config';
 import { sendInvite, sendUpdate, sendCancellation, type InviteRecipient } from './invite.email';
 
+// One request may not invite unlimited people (mass-invite / mail flood guard).
+const MAX_ATTENDEES = Number(process.env.CALENDAR_MAX_ATTENDEES) || 300;
+
 const router = Router();
 router.use(authMiddleware);
 
@@ -153,8 +156,10 @@ router.get('/events/:eventId', async (req: AuthRequest, res: Response) => {
               ) as attendees
        FROM calendar_events e
        LEFT JOIN users u ON u.id = e.created_by
-       WHERE e.id = $1`,
-      [req.params.eventId]
+       WHERE e.id = $1
+         AND ($3 = 'admin' OR e.created_by = $2
+              OR EXISTS (SELECT 1 FROM event_attendees ea3 WHERE ea3.event_id = e.id AND ea3.user_id = $2))`,
+      [req.params.eventId, req.user!.userId, req.user!.role]
     );
 
     if (result.rows.length === 0) {
@@ -182,6 +187,9 @@ router.post('/events', async (req: AuthRequest, res: Response) => {
 
     if (!title?.trim()) return res.status(400).json({ error: 'Title is required' });
     if (!start_time || !end_time) return res.status(400).json({ error: 'Start and end time required' });
+    if (Array.isArray(attendee_ids) && attendee_ids.length > MAX_ATTENDEES) {
+      return res.status(400).json({ error: `Too many attendees (max ${MAX_ATTENDEES})` });
+    }
 
     const onlineMeeting = !!is_online_meeting;
     const reminderMinutes = normalizeReminderMinutes(reminder_minutes);
@@ -344,6 +352,9 @@ router.put('/events/:eventId', async (req: AuthRequest, res: Response) => {
     }
 
     const { title, description, start_time, end_time, is_all_day, location, color, attendee_ids, reminder_minutes } = req.body;
+    if (Array.isArray(attendee_ids) && attendee_ids.length > MAX_ATTENDEES) {
+      return res.status(400).json({ error: `Too many attendees (max ${MAX_ATTENDEES})` });
+    }
 
     // Only override the reminder when the client actually sent a value, so an
     // edit that omits the field keeps the existing reminder.

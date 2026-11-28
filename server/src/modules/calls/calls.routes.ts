@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { authMiddleware, AuthRequest } from '../../middleware/auth';
 import { query } from '../../database/connection';
 import groupCallRoutes from './group-call.routes';
+import { clampInt, clampOffset } from '../../utils/clamp';
 
 const router = Router();
 
@@ -13,8 +14,8 @@ router.get('/history', authMiddleware, async (req: AuthRequest, res: Response) =
   try {
     const { limit = '50', offset = '0' } = req.query;
     const userId = req.user!.userId;
-    const lim = parseInt(limit as string);
-    const off = parseInt(offset as string);
+    const lim = clampInt(limit, 50, 200);
+    const off = clampOffset(offset);
 
     // Call history comes from TWO sources, because the two calling systems log
     // differently:

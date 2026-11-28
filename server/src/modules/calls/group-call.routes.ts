@@ -440,7 +440,15 @@ router.get('/notes/:callId', async (req: AuthRequest, res: Response) => {
       [req.params.callId],
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'No notes for this meeting' });
-    res.json({ notes: result.rows[0] });
+    // Only people who belong to the meeting may read its notes.
+    const notes = result.rows[0];
+    const uid = req.user!.userId;
+    const allowed = req.user!.role === 'admin'
+      || (notes.conversation_id && await isConversationMember(notes.conversation_id, uid))
+      || await isCallParticipant(String(req.params.callId), uid)
+      || await isCallHost(String(req.params.callId), uid);
+    if (!allowed) return res.status(404).json({ error: 'No notes for this meeting' });
+    res.json({ notes });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

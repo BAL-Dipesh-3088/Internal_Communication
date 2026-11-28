@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { authMiddleware, adminMiddleware, AuthRequest } from '../../middleware/auth';
+import { revokeUserSessions } from '../../services/session.service';
 import { query, pool } from '../../database/connection';
 import { getOnlineUsers } from '../../services/redis.service';
 import { config } from '../../config';
@@ -11,6 +12,7 @@ import { ucmService } from '../../services/ucm.service';
 import { lookupEmployee, searchEmployees, directoryHealth } from '../../services/employee-directory.service';
 import * as stalwart from '../../services/stalwart.service';
 import { encryptSecret, generateMailPassword } from '../../utils/crypto';
+import { clampInt, clampOffset } from '../../utils/clamp';
 
 const router = Router();
 
@@ -120,7 +122,7 @@ router.get('/users', async (req: AuthRequest, res: Response) => {
     }
 
     sql += ` ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`;
-    params.push(parseInt(limit as string), parseInt(offset as string));
+    params.push(clampInt(limit, 1000, 2000), clampOffset(offset));
 
     const result = await query(sql, params);
     const countResult = await query('SELECT COUNT(*) as total FROM users');
@@ -142,7 +144,10 @@ router.put('/users/:id', async (req: AuthRequest, res: Response) => {
     const params: any[] = [];
     let idx = 1;
 
-    if (role) { updates.push(`role = $${idx}`); params.push(role); idx++; }
+    if (role) {
+      if (!VALID_ROLES.has(role)) return res.status(400).json({ error: 'Invalid role' });
+      updates.push(`role = $${idx}`); params.push(role); idx++;
+    }
     if (department !== undefined) { updates.push(`department = $${idx}`); params.push(department); idx++; }
     if (designation !== undefined) { updates.push(`designation = $${idx}`); params.push(designation); idx++; }
     if (display_name !== undefined) { updates.push(`display_name = $${idx}`); params.push(display_name); idx++; }
@@ -163,6 +168,11 @@ router.put('/users/:id', async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    // Role or active-state change: existing sessions must not keep old rights.
+    if (role || is_active !== undefined) {
+      await revokeUserSessions(String(req.params.id), 'admin changed role/active state');
+    }
+
     res.json(result.rows[0]);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -180,6 +190,8 @@ router.put('/users/:id/toggle-active', async (req: AuthRequest, res: Response) =
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
     const user = result.rows[0];
+    // Disabling must take effect immediately (API + live socket).
+    await revokeUserSessions(user.id, user.is_active ? 'enabled' : 'disabled');
     console.log(`[Admin] User ${user.username} ${user.is_active ? 'enabled' : 'disabled'}`);
     res.json(user);
   } catch (err: any) {
@@ -195,8 +207,8 @@ router.put('/users/:id/toggle-active', async (req: AuthRequest, res: Response) =
 router.put('/users/:id/reset-password', async (req: AuthRequest, res: Response) => {
   try {
     const supplied = String(req.body?.newPassword || '').trim();
-    if (supplied && supplied.length < 6) {
-      return res.status(400).json({ error: 'Temporary password must be at least 6 characters' });
+    if (supplied && supplied.length < 8) {
+      return res.status(400).json({ error: 'Temporary password must be at least 8 characters' });
     }
     const tempPassword = supplied || crypto.randomBytes(4).toString('hex'); // 8-char hex fallback
     const hash = await bcrypt.hash(tempPassword, 12);
@@ -206,6 +218,8 @@ router.put('/users/:id/reset-password', async (req: AuthRequest, res: Response) 
       [hash, req.params.id]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    // Old password may be compromised: end all of the user's sessions now.
+    await revokeUserSessions(result.rows[0].id, 'admin password reset');
     console.log(`[Admin] Password reset for user ${result.rows[0].username} (must change at next login)`);
     res.json({ user: result.rows[0], tempPassword, mustChangePassword: true });
   } catch (err: any) {
@@ -901,7 +915,7 @@ router.get('/conversations', async (req: AuthRequest, res: Response) => {
     }
 
     sql += ` ORDER BY c.last_message_at DESC NULLS LAST LIMIT $${idx} OFFSET $${idx + 1}`;
-    params.push(parseInt(limit as string), parseInt(offset as string));
+    params.push(clampInt(limit, 500, 1000), clampOffset(offset));
 
     const result = await query(sql, params);
     res.json({ conversations: result.rows });
@@ -934,7 +948,7 @@ router.get('/conversations/:id/messages', async (req: AuthRequest, res: Response
 
     // Admin sees ALL messages including deleted
     sql += ` ORDER BY m.created_at DESC LIMIT $${idx}`;
-    params.push(parseInt(limit as string));
+    params.push(clampInt(limit, 100, 500));
 
     const result = await query(sql, params);
     res.json({ messages: result.rows.reverse() });
@@ -1009,7 +1023,7 @@ router.get('/messages/search', async (req: AuthRequest, res: Response) => {
     }
 
     sql += ` ORDER BY m.created_at DESC LIMIT $${idx}`;
-    params.push(parseInt(limit as string));
+    params.push(clampInt(limit, 50, 200));
 
     const result = await query(sql, params);
     res.json({ messages: result.rows });

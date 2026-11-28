@@ -6,10 +6,22 @@
  * client. Inputs are length-capped to protect the per-key token budget.
  */
 import { Router, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { authMiddleware, AuthRequest } from '../../middleware/auth';
 import { rewriteText, suggestReplies, translateText, summarizeMeeting, SUPPORTED_TRANSLATE_LANGS, AIError, isAIConfigured, type ChatMessage } from './ai.service';
 
 const router = Router();
+
+// Fair-use limit PER USER across all AI endpoints, so one person (or a script)
+// can't monopolise the shared on-prem LLM for all 300 users.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: Number(process.env.AI_RATE_LIMIT_PER_MIN) || 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: any) => `ai:${req.user?.userId || 'anon'}`,
+  message: { error: 'Too many AI requests — please wait a minute and try again.' },
+});
 
 const MAX_TEXT_CHARS = 4000;        // cap a single draft (rewrite)
 const MAX_TRANSLATE_CHARS = 8000;   // emails can be longer than chat drafts
@@ -24,7 +36,7 @@ function handleError(res: Response, err: any) {
 
 // POST /api/ai/rewrite — { text, mode } → { result }
 // mode ∈ formal | shorter | friendlier | grammar | professional
-router.post('/rewrite', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.post('/rewrite', authMiddleware, aiLimiter, async (req: AuthRequest, res: Response) => {
   try {
     if (!isAIConfigured()) return res.status(503).json({ error: 'AI is not configured' });
     const { text, mode } = req.body || {};
@@ -42,7 +54,7 @@ router.post('/rewrite', authMiddleware, async (req: AuthRequest, res: Response) 
 });
 
 // POST /api/ai/suggest-replies — { messages: [{role, content}] } → { replies: string[] }
-router.post('/suggest-replies', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.post('/suggest-replies', authMiddleware, aiLimiter, async (req: AuthRequest, res: Response) => {
   try {
     if (!isAIConfigured()) return res.status(503).json({ error: 'AI is not configured' });
     const { messages } = req.body || {};
@@ -67,7 +79,7 @@ router.post('/suggest-replies', authMiddleware, async (req: AuthRequest, res: Re
 
 // POST /api/ai/translate — { text, targetLang } → { result }
 // targetLang ∈ english | hindi | bengali | odia
-router.post('/translate', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.post('/translate', authMiddleware, aiLimiter, async (req: AuthRequest, res: Response) => {
   try {
     if (!isAIConfigured()) return res.status(503).json({ error: 'AI is not configured' });
     const { text, targetLang } = req.body || {};
@@ -91,7 +103,7 @@ router.post('/translate', authMiddleware, async (req: AuthRequest, res: Response
 // POST /api/ai/meeting-notes — { transcript, title?, attendees? } → { notes }
 // notes = { summary, decisions[], actionItems[] }. The transcript-acquisition
 // step (egress/Whisper) feeds this; this endpoint is the AI summarization stage.
-router.post('/meeting-notes', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.post('/meeting-notes', authMiddleware, aiLimiter, async (req: AuthRequest, res: Response) => {
   try {
     if (!isAIConfigured()) return res.status(503).json({ error: 'AI is not configured' });
     const { transcript, title, attendees } = req.body || {};

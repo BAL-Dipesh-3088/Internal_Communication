@@ -1,6 +1,12 @@
 import bcrypt from 'bcryptjs';
 import { query } from '../../database/connection';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken, AuthPayload } from '../../middleware/auth';
+import { getRedis } from '../../services/redis.service';
+
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_SECONDS = 15 * 60;
+// bcrypt hash of a random string — compared against when the user doesn't exist.
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync(require('crypto').randomBytes(16).toString('hex'), 12);
 import { v4 as uuidv4 } from 'uuid';
 
 export interface RegisterInput {
@@ -81,27 +87,38 @@ export class AuthService {
     // (users.employee_id, mapped from the SAP master). Employee IDs are short
     // numeric-ish codes that can never collide with usernames in practice, and
     // employee_id is UNIQUE, so at most one account matches either way.
+    // Per-account brute-force guard (on top of the per-IP limiter): after
+    // MAX_FAILS wrong passwords for the same identifier, refuse for LOCK_SECONDS.
+    const failKey = `loginfail:${input.username.trim().toLowerCase()}`;
+    const fails = Number(await getRedis().get(failKey).catch(() => null)) || 0;
+    if (fails >= LOGIN_MAX_FAILS) {
+      throw new Error('Too many failed attempts. Please wait 15 minutes and try again.');
+    }
+
     const result = await query(
       `SELECT id, username, email, password_hash, display_name, role, sip_extension, sip_password,
-              department, designation, avatar_url, status, is_active, must_change_password
+              department, designation, avatar_url, status, is_active, must_change_password, token_version
        FROM users WHERE username = $1 OR employee_id = $2 LIMIT 1`,
       [input.username, input.username.trim()]
     );
 
-    if (result.rows.length === 0) {
+    const user = result.rows[0];
+    // Always run bcrypt (dummy hash for unknown users) so response time does
+    // not reveal whether an account exists; check the password BEFORE is_active.
+    const validPassword = await bcrypt.compare(input.password, user?.password_hash || DUMMY_BCRYPT_HASH);
+    if (!user || !validPassword) {
+      try {
+        const r = getRedis();
+        const n = await r.incr(failKey);
+        if (n === 1) await r.expire(failKey, LOGIN_LOCK_SECONDS);
+      } catch { /* redis down — IP limiter still applies */ }
       throw new Error('Invalid username or password');
     }
-
-    const user = result.rows[0];
 
     if (!user.is_active) {
       throw new Error('Account is disabled. Contact administrator.');
     }
-
-    const validPassword = await bcrypt.compare(input.password, user.password_hash);
-    if (!validPassword) {
-      throw new Error('Invalid username or password');
-    }
+    getRedis().del(failKey).catch(() => {});
 
     // Update last_seen and status
     await query(
@@ -113,6 +130,7 @@ export class AuthService {
       userId: user.id,
       username: user.username,
       role: user.role,
+      tv: Number(user.token_version) || 0,
       ...(user.must_change_password === true ? { mcp: true } : {}),
     };
 
@@ -148,7 +166,7 @@ export class AuthService {
 
     // Verify user still exists and is active
     const result = await query(
-      'SELECT id, username, role, is_active, must_change_password FROM users WHERE id = $1',
+      'SELECT id, username, role, is_active, must_change_password, token_version FROM users WHERE id = $1',
       [decoded.userId]
     );
 
@@ -157,10 +175,15 @@ export class AuthService {
     }
 
     const user = result.rows[0];
+    // Revoked session (password reset/change, disable, role change) → refuse.
+    if ((decoded.tv ?? 0) !== (Number(user.token_version) || 0)) {
+      throw new Error('Session revoked');
+    }
     const payload: AuthPayload = {
       userId: user.id,
       username: user.username,
       role: user.role,
+      tv: Number(user.token_version) || 0,
       ...(user.must_change_password === true ? { mcp: true } : {}),
     };
 

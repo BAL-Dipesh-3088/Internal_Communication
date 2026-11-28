@@ -77,6 +77,16 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+// Guess-the-current-password protection for a stolen session.
+const changePasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: any) => `chpw:${req.user?.userId || 'anon'}`,
+  message: { error: 'Too many attempts. Please wait 15 minutes and try again.' },
+});
+
 // POST /api/auth/register
 // Public self-registration is OFF unless ALLOW_SELF_REGISTRATION=true —
 // accounts are created by admins through onboarding.
@@ -185,7 +195,7 @@ router.get('/me', authMiddleware, async (req: AuthRequest, res: Response) => {
 // Used by the forced first-login gate (and works for voluntary changes too).
 // Verifying the CURRENT password proves possession even with a valid token —
 // a stolen/left-open session can't silently take over the account here.
-router.post('/change-password', authMiddleware, async (req: AuthRequest, res: Response) => {
+router.post('/change-password', authMiddleware, changePasswordLimiter, async (req: AuthRequest, res: Response) => {
   try {
     const currentPassword = String(req.body?.currentPassword || '');
     const newPassword = String(req.body?.newPassword || '');
@@ -215,9 +225,12 @@ router.post('/change-password', authMiddleware, async (req: AuthRequest, res: Re
     );
 
     console.log(`[Auth] ${req.user!.username} set a new password (must_change cleared)`);
-    // Issue fresh tokens WITHOUT the password-change flag so the app unlocks immediately.
+    // Sign out every OTHER session (old password may be known to someone),
+    // then issue fresh tokens for this one WITHOUT the password-change flag.
+    const { revokeUserSessions } = await import('../../services/session.service');
+    const tv = await revokeUserSessions(req.user!.userId, 'password changed', { disconnectDelayMs: 4000 });
     const { generateAccessToken, generateRefreshToken } = await import('../../middleware/auth');
-    const payload = { userId: req.user!.userId, username: req.user!.username, role: req.user!.role };
+    const payload = { userId: req.user!.userId, username: req.user!.username, role: req.user!.role, tv };
     res.json({ ok: true, tokens: { accessToken: generateAccessToken(payload), refreshToken: generateRefreshToken(payload) } });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

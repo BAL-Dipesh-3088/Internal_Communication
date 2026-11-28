@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { authMiddleware, AuthRequest, adminMiddleware } from '../../middleware/auth';
 import { query } from '../../database/connection';
 import { getOnlineUsers, getUserStatus } from '../../services/redis.service';
+import { clampInt, clampOffset } from '../../utils/clamp';
 
 const router = Router();
 
@@ -32,7 +33,7 @@ router.get('/', authMiddleware, async (req: AuthRequest, res: Response) => {
     }
 
     sql += ` ORDER BY display_name ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
-    params.push(parseInt(limit as string), parseInt(offset as string));
+    params.push(clampInt(limit, 1000, 2000), clampOffset(offset));
 
     const result = await query(sql, params);
 
