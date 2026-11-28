@@ -1,0 +1,10 @@
+# LiveKit Egress config — records meeting audio for the AI meeting-notes feature.
+# Receives jobs from livekit-server via Redis; writes recordings to the shared
+# /egress-out volume (mounted read-only into the app container).
+log_level: info
+api_key: CHANGE_ME
+api_secret: CHANGE_ME
+ws_url: ws://livekit:7880
+redis:
+  address: redis:6379
+  password: CHANGE_ME

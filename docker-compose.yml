@@ -6,9 +6,10 @@ services:
     environment:
       POSTGRES_DB: connecthub
       POSTGRES_USER: connecthub
-      POSTGRES_PASSWORD: ***REMOVED***
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    # Bound to localhost only — never expose the DB to the LAN.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,13 +22,16 @@ services:
     image: redis:7-alpine
     container_name: connecthub-redis
     restart: unless-stopped
-    command: redis-server --requirepass ***REMOVED***
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASS\""]
+    environment:
+      REDIS_PASS: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    # Bound to localhost only — never expose Redis to the LAN.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "***REMOVED***", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASS\" --no-auth-warning ping"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -37,7 +41,7 @@ services:
     container_name: connecthub-mail
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"   # Stalwart admin UI — server-local only (use SSH tunnel)
       - "25:25"
       - "587:587"
       - "143:143"
@@ -115,6 +119,8 @@ services:
         condition: service_started
       whisper:
         condition: service_started
+    # SECRETS (DB/Redis/JWT/Stalwart/LiveKit) come ONLY from server/.env above —
+    # never put them inline here; this file is committed to git.
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -123,27 +129,21 @@ services:
       DB_PORT: 5432
       DB_NAME: connecthub
       DB_USER: connecthub
-      DB_PASSWORD: ***REMOVED***
       # Redis
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ***REMOVED***
       # Stalwart SMTP (primary — all outbound)
       STALWART_SMTP_HOST: stalwart
       STALWART_SMTP_PORT: 587
       STALWART_SMTP_USER: admin
-      STALWART_SMTP_PASSWORD: ***REMOVED***
       STALWART_SMTP_SECURE: "false"
       STALWART_DOMAIN: balasorealloys.in
       # IMAP (Stalwart inbox reading)
       IMAP_HOST: stalwart
       IMAP_PORT: 143
       IMAP_USER: admin
-      IMAP_PASSWORD: ***REMOVED***
       IMAP_SECURE: "false"
       # JWT
-      JWT_SECRET: ***REMOVED***
-      JWT_REFRESH_SECRET: ***REMOVED***
       JWT_EXPIRES_IN: 15m
       JWT_REFRESH_EXPIRES_IN: 7d
       # Uploads
@@ -158,8 +158,6 @@ services:
       # Email from
       SMTP_FROM_NAME: BAL Connect
       # LiveKit (group calls SFU)
-      LIVEKIT_API_KEY: ***REMOVED***
-      LIVEKIT_API_SECRET: ***REMOVED***
       # WS URL the BROWSER will use to connect to LiveKit (must be reachable from LAN)
       LIVEKIT_WS_URL: ws://192.168.10.15:7880
       # HTTP URL used by the backend container (internal Docker network)

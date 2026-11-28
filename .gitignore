@@ -32,3 +32,12 @@ npm-debug.log*
 
 # Claude session files
 .claude/
+
+# Secrets — NEVER commit (see *.example templates)
+.env
+livekit.yaml
+egress.yaml
+# Database dumps contain password hashes / credentials
+/db_*.sql
+*.dump
+VAPT_Report_*.md
