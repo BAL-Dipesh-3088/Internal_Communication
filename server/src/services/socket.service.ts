@@ -6,6 +6,7 @@ import { query } from '../database/connection';
 import { setUserOnline, setUserOffline, setTyping, clearTyping, refreshPresence, setUserStatus, getRedis } from './redis.service';
 import { AuthPayload } from '../middleware/auth';
 import { checkRateLimit } from '../middleware/socketRateLimit';
+import { isConversationMember, checkOutgoingMessage } from '../utils/message-guard';
 
 let io: Server;
 
@@ -31,6 +32,8 @@ export function initSocketIO(httpServer: HttpServer): Server {
 
     try {
       const decoded = jwt.verify(token as string, config.jwt.secret) as AuthPayload;
+      // No realtime access until a temporary password has been replaced.
+      if (decoded.mcp) return next(new Error('Password change required'));
       socket.user = decoded;
       next();
     } catch (err) {
@@ -161,15 +164,28 @@ async function handleMessageSend(
       return;
     }
 
-    const { conversationId, content, type = 'text', replyToId, metadata, clientId } = data;
+    const { conversationId, replyToId, clientId } = data;
+
+    // Authorization: only members of the conversation may post into it.
+    if (!(await isConversationMember(conversationId, user.userId))) {
+      if (callback) callback({ success: false, error: 'Not a member of this conversation' });
+      return;
+    }
+    const checked = checkOutgoingMessage(data);
+    if (!checked.ok) {
+      if (callback) callback({ success: false, error: checked.error });
+      return;
+    }
+    const { type, content, metadata } = checked;
 
     // Idempotency check: if clientId already exists, return existing message
+    // (scoped to the sender so a guessed clientId can't fetch someone else's message)
     if (clientId) {
       const existing = await query(
         `SELECT id, conversation_id, sender_id, type, content, reply_to_id, metadata,
                 is_edited, created_at, sequence_number, client_id
-         FROM messages WHERE conversation_id = $1 AND client_id = $2`,
-        [conversationId, clientId]
+         FROM messages WHERE conversation_id = $1 AND client_id = $2 AND sender_id = $3`,
+        [conversationId, clientId, user.userId]
       );
       if (existing.rows.length > 0) {
         const msg = existing.rows[0];
@@ -188,12 +204,19 @@ async function handleMessageSend(
       }
     }
 
+    // A reply may only quote a message from the SAME conversation.
+    let validReplyId: string | null = null;
+    if (replyToId) {
+      const r = await query('SELECT 1 FROM messages WHERE id = $1 AND conversation_id = $2', [replyToId, conversationId]);
+      if (r.rows.length > 0) validReplyId = replyToId;
+    }
+
     // Save to DB with sequence number
     const result = await query(
       `INSERT INTO messages (conversation_id, sender_id, type, content, reply_to_id, metadata, client_id, sequence_number)
        VALUES ($1, $2, $3, $4, $5, $6, $7, allocate_sequence_number($1))
        RETURNING id, conversation_id, sender_id, type, content, reply_to_id, metadata, is_edited, created_at, sequence_number, client_id`,
-      [conversationId, user.userId, type, content, replyToId || null, metadata || {}, clientId || null]
+      [conversationId, user.userId, type, content, validReplyId, metadata, clientId || null]
     );
 
     const message = result.rows[0];
@@ -217,11 +240,11 @@ async function handleMessageSend(
     };
 
     // Get reply info if exists
-    if (replyToId) {
+    if (validReplyId) {
       const replyResult = await query(
         `SELECT m.id, m.content, u.display_name as sender_name, u.username as sender_username
          FROM messages m LEFT JOIN users u ON m.sender_id = u.id WHERE m.id = $1`,
-        [replyToId]
+        [validReplyId]
       );
       if (replyResult.rows.length > 0) {
         fullMessage.reply_to = replyResult.rows[0];

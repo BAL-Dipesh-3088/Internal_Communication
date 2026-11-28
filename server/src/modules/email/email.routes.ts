@@ -8,8 +8,33 @@ import { query } from '../../database/connection';
 import { sendEmail, resolveUserMailCredential } from './email.service';
 import { fetchEmails, testImapConnection, fetchImapAttachment, fetchThreadByMessageIds, markEmailSeen } from './imap.service';
 import { getIO } from '../../services/socket.service';
+import { config } from '../../config';
 
-const EMAIL_ATTACH_DIR = path.resolve(process.env.UPLOAD_DIR || '../data', 'email-attachments');
+// SECURITY: email attachments must live OUTSIDE the public /uploads static root
+// (config.upload.dir), otherwise anyone could fetch them without logging in.
+// Default: sibling of the uploads dir, e.g. /app/data/email-attachments.
+const UPLOADS_ROOT = path.resolve(config.upload.dir);
+const EMAIL_ATTACH_DIR = path.resolve(process.env.EMAIL_ATTACH_DIR || path.join(UPLOADS_ROOT, '..', 'email-attachments'));
+const LEGACY_EMAIL_ATTACH_DIR = path.join(UPLOADS_ROOT, 'email-attachments');
+
+// One-time migration: move attachments saved under the old public location.
+(function migrateLegacyAttachments() {
+  try {
+    if (!fs.existsSync(LEGACY_EMAIL_ATTACH_DIR) || LEGACY_EMAIL_ATTACH_DIR === EMAIL_ATTACH_DIR) return;
+    fs.mkdirSync(EMAIL_ATTACH_DIR, { recursive: true });
+    let moved = 0;
+    for (const f of fs.readdirSync(LEGACY_EMAIL_ATTACH_DIR)) {
+      const dest = path.join(EMAIL_ATTACH_DIR, f);
+      if (!fs.existsSync(dest)) { fs.renameSync(path.join(LEGACY_EMAIL_ATTACH_DIR, f), dest); moved++; }
+    }
+    if (fs.readdirSync(LEGACY_EMAIL_ATTACH_DIR).length === 0) fs.rmdirSync(LEGACY_EMAIL_ATTACH_DIR);
+    console.log(`[EMAIL] Moved ${moved} attachment(s) out of the public uploads folder`);
+  } catch (err: any) {
+    console.error('[EMAIL] Attachment migration failed:', err.message);
+  }
+})();
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const router = Router();
 router.use(authMiddleware);
@@ -315,12 +340,41 @@ function setAttachmentDownloadHeaders(res: Response, filename: string) {
 
 router.get('/attachment/:fileId', async (req: AuthRequest, res: Response) => {
   try {
-    const { fileId } = req.params;
+    const fileId = String(req.params.fileId || '');
     const { name } = req.query;
 
-    // Find the file on disk
+    // Exact UUID only — no prefix matching / enumeration.
+    if (!UUID_RE.test(fileId)) {
+      return res.status(404).json({ error: 'Attachment not found' });
+    }
+
+    // Authorization: the caller must be the SENDER or a RECIPIENT (to/cc/bcc)
+    // of a sent email that carries this attachment — same rule as the thread view.
+    const allowed = await query(
+      `SELECT 1
+         FROM sent_emails se
+         JOIN users me ON me.id = $2
+        WHERE se.attachments @> jsonb_build_array(jsonb_build_object('id', $1::text))
+          AND (
+                se.user_id = me.id
+             OR EXISTS (
+                  SELECT 1 FROM jsonb_array_elements_text(
+                    COALESCE(se.to_addresses, '[]'::jsonb) || COALESCE(se.cc_addresses, '[]'::jsonb) || COALESCE(se.bcc_addresses, '[]'::jsonb)
+                  ) a
+                  WHERE LOWER(a) = LOWER(me.email)
+                     OR LOWER(a) LIKE '%<' || LOWER(me.email) || '>'
+                )
+              )
+        LIMIT 1`,
+      [fileId, req.user!.userId],
+    );
+    if (allowed.rows.length === 0) {
+      return res.status(404).json({ error: 'Attachment not found' });
+    }
+
+    // Find the file on disk (stored as <uuid><ext>)
     const files = fs.readdirSync(EMAIL_ATTACH_DIR);
-    const match = files.find(f => f.startsWith(fileId as string));
+    const match = files.find(f => f === fileId || f.startsWith(fileId + '.'));
     if (!match) {
       return res.status(404).json({ error: 'Attachment not found' });
     }

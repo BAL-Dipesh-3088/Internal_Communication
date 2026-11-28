@@ -94,7 +94,29 @@ async function bootstrap() {
   // Middleware
   app.use(helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
-    contentSecurityPolicy: false,
+    // CSP: the main protection against XSS. Scripts may ONLY come from our own
+    // origin (no inline/eval), so injected HTML can't run code even if a
+    // sanitizer is ever missed. Styles/images are left permissive because
+    // email bodies use inline styles and remote/data images.
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+        fontSrc: ["'self'", 'data:'],
+        mediaSrc: ["'self'", 'blob:', 'data:'],
+        connectSrc: ["'self'", 'wss:', 'ws:'],
+        workerSrc: ["'self'", 'blob:'],
+        frameSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+      },
+    },
     crossOriginEmbedderPolicy: false,
     crossOriginOpenerPolicy: false,
     originAgentCluster: false,
@@ -109,8 +131,34 @@ async function bootstrap() {
   app.use(morgan('dev'));
 
   // Static files (uploads)
-  app.use('/uploads', express.static(path.resolve(config.upload.dir)));
-  app.use('/avatars', express.static(path.resolve(config.upload.avatarDir)));
+  // SECURITY: uploaded files are served from our own origin, so anything a
+  // browser could execute (.html, .svg, .xml, .js …) must NEVER render inline —
+  // it would run with the app's origin and could steal sessions.
+  //  - Only well-known media/PDF types render inline (images, audio, video, pdf).
+  //  - Everything else is forced to download. `attachment` WITHOUT a filename
+  //    keeps the chat's <a download="original name"> working.
+  //  - A CSP sandbox blocks scripts even if a file is opened directly.
+  const INLINE_SAFE = new Set([
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.avif',
+    '.mp4', '.webm', '.mov', '.m4v', '.ogv',
+    '.mp3', '.wav', '.ogg', '.oga', '.m4a', '.aac', '.opus', '.weba',
+    '.pdf',
+  ]);
+  const uploadHeaders = (res: express.Response, filePath: string) => {
+    const ext = path.extname(filePath).toLowerCase();
+    if (!INLINE_SAFE.has(ext)) {
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', 'attachment');
+    }
+    // PDFs open in the browser's built-in viewer, which a CSP can block.
+    if (ext === '.pdf') res.removeHeader('Content-Security-Policy');
+    else res.setHeader('Content-Security-Policy', 'sandbox');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  };
+  // Email attachments are private (served only via /api/email/attachment with auth).
+  app.use('/uploads/email-attachments', (_req, res) => { res.status(404).end(); });
+  app.use('/uploads', express.static(path.resolve(config.upload.dir), { setHeaders: uploadHeaders, index: false }));
+  app.use('/avatars', express.static(path.resolve(config.upload.avatarDir), { setHeaders: uploadHeaders, index: false }));
 
   // API Routes
   app.use('/api/auth', authRoutes);

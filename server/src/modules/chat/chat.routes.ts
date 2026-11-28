@@ -3,6 +3,7 @@ import { authMiddleware, AuthRequest } from '../../middleware/auth';
 import { query, getClient } from '../../database/connection';
 import { getIO } from '../../services/socket.service';
 import { z } from 'zod';
+import { isConversationMember, checkOutgoingMessage } from '../../utils/message-guard';
 
 const router = Router();
 
@@ -425,28 +426,43 @@ router.get('/:id/read-state', authMiddleware, async (req: AuthRequest, res: Resp
 // POST /api/conversations/:id/messages — Send message (HTTP fallback, primary is Socket.IO)
 router.post('/:id/messages', authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
-    const { content, type = 'text', replyToId, metadata, clientId } = req.body;
+    const { replyToId, clientId } = req.body;
+
+    // Authorization: only members of the conversation may post into it.
+    if (!(await isConversationMember(String(req.params.id), req.user!.userId))) {
+      return res.status(403).json({ error: 'Not a member of this conversation' });
+    }
+    const checked = checkOutgoingMessage(req.body);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    const { type, content, metadata } = checked;
 
     if (!content && type === 'text') {
       return res.status(400).json({ error: 'Message content required' });
     }
 
-    // Idempotency check
+    // Idempotency check (scoped to the sender)
     if (clientId) {
       const existing = await query(
-        'SELECT id, conversation_id, sender_id, type, content, metadata, created_at, sequence_number, client_id FROM messages WHERE conversation_id = $1 AND client_id = $2',
-        [req.params.id, clientId]
+        'SELECT id, conversation_id, sender_id, type, content, metadata, created_at, sequence_number, client_id FROM messages WHERE conversation_id = $1 AND client_id = $2 AND sender_id = $3',
+        [req.params.id, clientId, req.user!.userId]
       );
       if (existing.rows.length > 0) {
         return res.status(200).json(existing.rows[0]);
       }
     }
 
+    // A reply may only quote a message from the SAME conversation.
+    let validReplyId: string | null = null;
+    if (replyToId) {
+      const r = await query('SELECT 1 FROM messages WHERE id = $1 AND conversation_id = $2', [replyToId, req.params.id]);
+      if (r.rows.length > 0) validReplyId = replyToId;
+    }
+
     const result = await query(
       `INSERT INTO messages (conversation_id, sender_id, type, content, reply_to_id, metadata, client_id, sequence_number)
        VALUES ($1, $2, $3, $4, $5, $6, $7, allocate_sequence_number($1))
        RETURNING id, conversation_id, sender_id, type, content, reply_to_id, metadata, created_at, sequence_number, client_id`,
-      [req.params.id, req.user!.userId, type, content, replyToId || null, metadata || {}, clientId || null]
+      [req.params.id, req.user!.userId, type, content, validReplyId, metadata, clientId || null]
     );
 
     // Update conversation last_message_at

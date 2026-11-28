@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import LoginPage from '@/components/auth/LoginPage';
-import RegisterPage from '@/components/auth/RegisterPage';
 import AppLayout from '@/components/layout/AppLayout';
 import ChatWindow from '@/components/chat/ChatWindow';
 import AdminDashboard from '@/components/admin/AdminDashboard';
@@ -76,14 +75,8 @@ export default function App() {
             </PublicRoute>
           }
         />
-        <Route
-          path="/register"
-          element={
-            <PublicRoute>
-              <RegisterPage />
-            </PublicRoute>
-          }
-        />
+        {/* Self-registration is disabled (admins onboard users) — send old links to login. */}
+        <Route path="/register" element={<Navigate to="/login" replace />} />
 
         {/* Protected routes */}
         <Route

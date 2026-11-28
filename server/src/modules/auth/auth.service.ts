@@ -113,6 +113,7 @@ export class AuthService {
       userId: user.id,
       username: user.username,
       role: user.role,
+      ...(user.must_change_password === true ? { mcp: true } : {}),
     };
 
     return {
@@ -147,7 +148,7 @@ export class AuthService {
 
     // Verify user still exists and is active
     const result = await query(
-      'SELECT id, username, role, is_active FROM users WHERE id = $1',
+      'SELECT id, username, role, is_active, must_change_password FROM users WHERE id = $1',
       [decoded.userId]
     );
 
@@ -160,6 +161,7 @@ export class AuthService {
       userId: user.id,
       username: user.username,
       role: user.role,
+      ...(user.must_change_password === true ? { mcp: true } : {}),
     };
 
     return {

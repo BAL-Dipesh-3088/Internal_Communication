@@ -258,6 +258,17 @@ export const useCallStore = create<CallState>((set, get) => {
         const me = useAuthStore.getState().user?.id;
         if (me && data.hostId === me) return;                       // host already handled it
         if (useCallStore.getState().groupCall?.callId === data.callId) return; // already in it
+        // SECURITY: only auto-join when we really are in a live 1:1 call with
+        // this host. Anything else is treated as a normal invite (rings, user
+        // must accept) so nobody can silently pull us into a call with mic on.
+        const inCallWithHost = webrtcService.calls.some((c) => c.remoteUserId === data.hostId);
+        if (!inCallWithHost) {
+          useCallStore.getState().receiveGroupInvite({
+            callId: data.callId, conversationId: data.conversationId, callType: data.callType,
+            hostId: data.hostId, hostName: data.hostName, roomName: data.roomName, startedAt: data.startedAt,
+          });
+          return;
+        }
         try {
           const result = await livekitApi.joinGroupCall(data.callId);
           ringtoneHandle?.stop();

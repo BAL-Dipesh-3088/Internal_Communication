@@ -6,7 +6,12 @@ export interface AuthPayload {
   userId: string;
   username: string;
   role: string;
+  /** Set while the user still has to replace a temporary password. */
+  mcp?: boolean;
 }
+
+/** Routes a user may call while a password change is still pending. */
+const PASSWORD_CHANGE_ALLOWED = ['/api/auth/me', '/api/auth/change-password', '/api/auth/logout'];
 
 export interface AuthRequest extends Request {
   user?: AuthPayload;
@@ -23,6 +28,13 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
 
   try {
     const decoded = jwt.verify(token, config.jwt.secret) as AuthPayload;
+    // Enforce "must change temporary password" on the SERVER, not just the UI.
+    if (decoded.mcp) {
+      const url = (req.originalUrl || '').split('?')[0];
+      if (!PASSWORD_CHANGE_ALLOWED.includes(url)) {
+        return res.status(403).json({ error: 'Password change required', code: 'PASSWORD_CHANGE_REQUIRED' });
+      }
+    }
     req.user = decoded;
     next();
   } catch (err: any) {

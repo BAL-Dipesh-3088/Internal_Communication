@@ -117,7 +117,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   changePassword: async (currentPassword, newPassword) => {
-    await api.post('/auth/change-password', { currentPassword, newPassword });
+    const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+    // The server returns fresh tokens without the "must change password" flag —
+    // store them so API calls and the realtime socket unlock immediately.
+    if (data?.tokens?.accessToken) {
+      localStorage.setItem('accessToken', data.tokens.accessToken);
+      if (data.tokens.refreshToken) localStorage.setItem('refreshToken', data.tokens.refreshToken);
+      connectSocket();
+    }
     const current = get().user;
     if (current) {
       set({ user: { ...current, must_change_password: false } });

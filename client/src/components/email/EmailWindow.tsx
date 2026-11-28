@@ -723,6 +723,11 @@ interface EmailSection {
   subject?: string;
 }
 
+/** Escape plain text (names, subjects) before inserting into HTML. */
+function escapeHtml(s: unknown): string {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+}
+
 /** Sanitize HTML to prevent XSS and CSS bleed */
 function sanitizeEmailHtml(html: string): string {
   if (!html) return '';
@@ -1791,11 +1796,13 @@ function EmailCompose({ userEmail, userName, userDesignation, userDepartment, re
 
   useEffect(() => {
     if (bodyRef.current && editingDraft?.body) {
-      bodyRef.current.innerHTML = editingDraft.body;
+      // SECURITY: every value below may come from an outside sender — sanitize
+      // HTML bodies and escape plain-text fields before writing to innerHTML.
+      bodyRef.current.innerHTML = sanitizeEmailHtml(editingDraft.body);
     } else if (bodyRef.current && forwardEmail) {
-      bodyRef.current.innerHTML = `<br/><br/><hr style="border:none;border-top:1px solid #ddd"/><p style="color:#888">---------- Forwarded message ----------<br/>From: ${forwardEmail.from} &lt;${forwardEmail.fromEmail}&gt;<br/>Subject: ${forwardEmail.subject}<br/>Date: ${new Date(forwardEmail.date).toLocaleString()}</p>${forwardEmail.body}`;
+      bodyRef.current.innerHTML = `<br/><br/><hr style="border:none;border-top:1px solid #ddd"/><p style="color:#888">---------- Forwarded message ----------<br/>From: ${escapeHtml(forwardEmail.from)} &lt;${escapeHtml(forwardEmail.fromEmail)}&gt;<br/>Subject: ${escapeHtml(forwardEmail.subject)}<br/>Date: ${escapeHtml(new Date(forwardEmail.date).toLocaleString())}</p>${sanitizeEmailHtml(forwardEmail.body)}`;
     } else if (bodyRef.current && replyTo) {
-      bodyRef.current.innerHTML = `<br/><br/><hr style="border:none;border-top:1px solid #ddd"/><p style="color:#888">On ${new Date(replyTo.date).toLocaleString()}, ${replyTo.from} wrote:</p><blockquote style="border-left:3px solid #ddd;padding-left:12px;color:#666">${replyTo.body}</blockquote>`;
+      bodyRef.current.innerHTML = `<br/><br/><hr style="border:none;border-top:1px solid #ddd"/><p style="color:#888">On ${escapeHtml(new Date(replyTo.date).toLocaleString())}, ${escapeHtml(replyTo.from)} wrote:</p><blockquote style="border-left:3px solid #ddd;padding-left:12px;color:#666">${sanitizeEmailHtml(replyTo.body)}</blockquote>`;
     }
   }, []);
 

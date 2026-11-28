@@ -78,7 +78,12 @@ const loginSchema = z.object({
 });
 
 // POST /api/auth/register
+// Public self-registration is OFF unless ALLOW_SELF_REGISTRATION=true —
+// accounts are created by admins through onboarding.
 router.post('/register', registerLimiter, async (req: Request, res: Response) => {
+  if (process.env.ALLOW_SELF_REGISTRATION !== 'true') {
+    return res.status(403).json({ error: 'Self-registration is disabled. Please contact your administrator.' });
+  }
   try {
     const input = registerSchema.parse(req.body);
     const result = await authService.register(input);
@@ -210,7 +215,10 @@ router.post('/change-password', authMiddleware, async (req: AuthRequest, res: Re
     );
 
     console.log(`[Auth] ${req.user!.username} set a new password (must_change cleared)`);
-    res.json({ ok: true });
+    // Issue fresh tokens WITHOUT the password-change flag so the app unlocks immediately.
+    const { generateAccessToken, generateRefreshToken } = await import('../../middleware/auth');
+    const payload = { userId: req.user!.userId, username: req.user!.username, role: req.user!.role };
+    res.json({ ok: true, tokens: { accessToken: generateAccessToken(payload), refreshToken: generateRefreshToken(payload) } });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

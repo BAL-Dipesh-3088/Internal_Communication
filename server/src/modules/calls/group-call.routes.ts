@@ -471,6 +471,14 @@ router.post('/escalate', async (req: AuthRequest, res: Response) => {
     if (!(await isConversationMember(conversationId, hostId))) {
       return res.status(403).json({ error: 'Not a member of this conversation' });
     }
+    // The 1:1 peer is auto-moved into the room, so they MUST share this
+    // conversation with the host (the 1:1 call's own conversation).
+    if (peerUserId === hostId || !(await isConversationMember(conversationId, peerUserId))) {
+      return res.status(403).json({ error: 'Peer is not part of this conversation' });
+    }
+    if (inviteeUserId === hostId || inviteeUserId === peerUserId) {
+      return res.status(400).json({ error: 'Invalid invitee' });
+    }
 
     const roomName = `gc-${conversationId.replace(/-/g, '').slice(0, 12)}-${Date.now().toString(36)}`;
     try {
